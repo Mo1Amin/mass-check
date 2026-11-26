@@ -1,0 +1,1492 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#dfe9ec">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='10' fill='%230d1b21'/%3E%3Cpath d='M12 2a10 10 0 0 1 9.5 13.1' stroke='%2366d6d1' stroke-width='2' fill='none'/%3E%3Ccircle cx='12' cy='12' r='4' fill='%23fff'/%3E%3C/svg%3E">
+<title>Mass Check</title>
+<meta name="description" content="Describe a mammographic mass and get the chance it is malignant, from a logistic regression trained on 887 biopsy confirmed UCI cases.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap">
+<style>
+/* Layout: one working screen (inputs | live film | reasons) in glass over a slow tissue shader,
+   then real mammograms of common mass types, proof, FAQ. Dot, a small guide, walks with you from the gallery to the FAQ. */
+:root {
+  color-scheme: dark;
+  --bg: #04070a;
+  --ink: #eef3f6;
+  --muted: #9fb0b9;
+  --faint: #6c7d86;
+  --glass: rgba(255, 255, 255, 0.055);
+  --glass-hi: rgba(255, 255, 255, 0.1);
+  --well: rgba(0, 0, 0, 0.25);
+  --edge: rgba(255, 255, 255, 0.12);
+  --edge-hi: rgba(255, 255, 255, 0.3);
+  --accent: #66d6d1;
+  --benign: #6fe0a9;
+  --malignant: #ff8b73;
+  --film: #020304;
+  --mass: #e9eef0;
+  --h1-from: #ffffff;
+  --h1-to: #9fb3bb;
+  --shadow: 0 24px 60px -30px rgba(0,0,0,.7);
+  --ripple: rgba(255,255,255,.22);
+  --font: "Geist", "Segoe UI", system-ui, sans-serif;
+  --font-ar: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+  --mono: "Geist Mono", ui-monospace, Consolas, monospace;
+  --s50: 4px; --s75: 8px; --s100: 12px; --s200: 16px; --s300: 24px; --s400: 32px; --s500: 40px; --s600: 48px; --s700: 64px; --s800: 80px;
+  --r-lg: 8px; --r-xl: 12px; --r-2xl: 16px; --r-3xl: 24px; --r-full: 9999px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+:root[data-mode="light"] {
+  color-scheme: light;
+  --bg: #dfe9ec;
+  --ink: #0d1b21;
+  --muted: #455861;
+  --faint: #6b7e87;
+  --glass: rgba(255, 255, 255, 0.58);
+  --glass-hi: rgba(255, 255, 255, 0.92);
+  --well: rgba(13, 27, 33, 0.06);
+  --edge: rgba(13, 27, 33, 0.11);
+  --edge-hi: rgba(13, 27, 33, 0.3);
+  --accent: #0b7f7a;
+  --benign: #0f7d53;
+  --malignant: #cc4128;
+  --h1-from: #0b1a20;
+  --h1-to: #5b6d74;
+  --shadow: 0 24px 60px -34px rgba(20,40,50,.35);
+  --ripple: rgba(13,27,33,.14);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--bg); }
+body {
+  margin: 0; min-height: 100%; background: var(--bg); color: var(--ink);
+  font: 400 16px/24px var(--font); -webkit-font-smoothing: antialiased;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0; overflow-x: hidden;
+}
+html[lang="ar"] body { font-family: var(--font-ar); }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
+h1, h2, h3 { text-wrap: balance; font-weight: 600; }
+p { text-wrap: pretty; }
+a { color: inherit; }
+button { font: inherit; color: inherit; }
+img { max-width: 100%; display: block; }
+.ic { width: 1.15em; height: 1.15em; flex: none; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* Theme change spreads from the switch like a drop in water. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+/* Background */
+#bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; background: var(--bg); }
+.grain { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .07; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+.glass {
+  background: var(--glass); border: 1px solid var(--edge); border-radius: var(--r-3xl);
+  -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), var(--shadow);
+}
+
+/* Press ripple used by every control */
+.rp { position: relative; overflow: hidden; isolation: isolate; }
+.ripple { position: absolute; border-radius: 50%; pointer-events: none; background: var(--ripple); transform: scale(0); z-index: 3; }
+
+/* Top bar */
+.top {
+  position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--s100)); z-index: 10;
+  max-width: 1240px; margin: var(--s100) auto 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s100);
+  padding: var(--s75); padding-inline-start: var(--s200); border-radius: var(--r-full);
+}
+.brand { display: flex; align-items: center; gap: var(--s75); font-weight: 600; font-size: 16px; text-decoration: none; white-space: nowrap; }
+.brand svg { width: 22px; height: 22px; }
+.controls { display: flex; align-items: center; gap: var(--s75); }
+
+.pill { position: relative; display: flex; gap: 2px; padding: 3px; border-radius: var(--r-full); background: var(--well); border: 1px solid var(--edge); }
+.pill .ind { position: absolute; top: 3px; bottom: 3px; left: 0; width: 0; border-radius: var(--r-full); background: var(--glass-hi); box-shadow: 0 1px 2px rgba(0,0,0,.2), inset 0 0 0 1px var(--edge); pointer-events: none; }
+.pill button { position: relative; z-index: 1; border: 0; background: transparent; cursor: pointer; padding: 5px 12px; border-radius: var(--r-full); font-size: 12px; line-height: 16px; font-weight: 600; color: var(--muted); transition: color 300ms var(--ease); }
+.pill button[aria-pressed="true"] { color: var(--ink); }
+.pill [data-lang="ar"] { font-family: var(--font-ar); }
+
+.demo-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--edge); background: var(--well); border-radius: var(--r-full); padding: 6px 12px 6px 9px; font-size: 12px; line-height: 16px; font-weight: 600; cursor: pointer; color: var(--muted); transition: color 300ms var(--ease), border-color 300ms var(--ease); white-space: nowrap; }
+.demo-btn:hover { color: var(--ink); }
+.demo-btn[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.demo-btn svg { width: 14px; height: 14px; }
+
+/* Day and night switch */
+.daynight { position: relative; width: 62px; height: 32px; border-radius: var(--r-full); border: 1px solid var(--edge); cursor: pointer; padding: 0; overflow: hidden; flex: none;
+  background: linear-gradient(180deg, #7cc8f2, #bfe6fb); transition: border-color 300ms var(--ease); }
+.daynight .night { position: absolute; inset: 0; background: linear-gradient(180deg, #0a1430, #1d2d5c); opacity: 0; }
+.daynight .star { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #fff; opacity: 0; }
+.daynight .cloud { position: absolute; height: 8px; border-radius: 8px; background: #fff; opacity: .95; }
+.daynight .cloud::before { content: ""; position: absolute; width: 9px; height: 9px; border-radius: 50%; background: #fff; top: -4px; left: 4px; }
+.daynight .knob { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3b0, #ffc93c 60%, #f5a623); box-shadow: 0 0 12px rgba(255, 201, 60, .7), inset -2px -2px 4px rgba(0,0,0,.12); }
+.daynight .crater { position: absolute; border-radius: 50%; background: rgba(120,130,150,.55); opacity: 0; }
+@media (max-width: 640px) { .demo-btn .txt { display: none; } .demo-btn { padding: 6px 8px; } .top { padding-inline-start: var(--s100); } .brand span { display: none; } }
+
+main { position: relative; z-index: 1; max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s700); padding-block: var(--s600) var(--s800); }
+main > * { min-width: 0; }
+
+/* Intro */
+.intro { display: grid; gap: var(--s200); max-width: 720px; }
+.eyebrow { font: 500 12px/16px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+html[lang="ar"] .eyebrow { letter-spacing: 0; font-family: var(--font-ar); font-size: 14px; }
+.intro h1 { font-size: 60px; line-height: 64px; letter-spacing: -0.025em; background: linear-gradient(90deg, var(--h1-from), var(--h1-to)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+html[lang="ar"] .intro h1 { letter-spacing: 0; line-height: 84px; background-image: linear-gradient(270deg, var(--h1-from), var(--h1-to)); }
+.intro p { font-size: 18px; line-height: 28px; color: var(--muted); max-width: 60ch; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--s75); }
+.chip-stat { display: inline-flex; gap: var(--s75); align-items: baseline; padding: var(--s50) var(--s100); border-radius: var(--r-full); border: 1px solid var(--edge); background: var(--glass); font-size: 14px; line-height: 20px; color: var(--muted); }
+.chip-stat b { font-family: var(--mono); font-weight: 500; color: var(--ink); }
+@media (max-width: 760px) { .intro h1 { font-size: 36px; line-height: 40px; } html[lang="ar"] .intro h1 { line-height: 56px; } .intro p { font-size: 16px; line-height: 26px; } }
+
+/* App grid */
+.app { display: grid; gap: var(--s200); grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr) minmax(0, 0.92fr); grid-template-areas: "inputs viewer why"; align-items: start; }
+@media (max-width: 1140px) { .app { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "viewer inputs" "why inputs"; } }
+@media (max-width: 760px) { .app { grid-template-columns: minmax(0, 1fr); grid-template-areas: "viewer" "inputs" "why"; } }
+.panel { padding: var(--s300); display: grid; gap: var(--s300); min-width: 0; }
+.inputs { grid-area: inputs; } .viewer { grid-area: viewer; } .why { grid-area: why; }
+.panel h2 { font-size: 18px; line-height: 28px; font-weight: 500; }
+.label-row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s100); }
+.label { font-size: 14px; line-height: 20px; font-weight: 500; }
+.hint { font-size: 12px; line-height: 16px; color: var(--faint); }
+fieldset.f { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: var(--s100); }
+fieldset.f legend { padding: 0; width: 100%; margin-bottom: var(--s100); }
+
+/* Age */
+.age { display: grid; gap: var(--s100); }
+.age-val { font: 500 30px/36px var(--mono); font-variant-numeric: tabular-nums; display: flex; align-items: baseline; }
+.age-val small { font-size: 14px; color: var(--muted); margin-inline-start: var(--s50); font-family: var(--font); }
+html[lang="ar"] .age-val small { font-family: var(--font-ar); }
+.range { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; background: transparent; margin: 0; cursor: pointer; --fill: 50%; }
+.range::-webkit-slider-runnable-track { height: 6px; border-radius: var(--r-full); background: linear-gradient(to right, var(--ink) var(--fill), var(--edge) var(--fill)); }
+html[dir="rtl"] .range::-webkit-slider-runnable-track { background: linear-gradient(to left, var(--ink) var(--fill), var(--edge) var(--fill)); }
+.range::-moz-range-track { height: 6px; border-radius: var(--r-full); background: var(--edge); }
+.range::-moz-range-progress { height: 6px; border-radius: var(--r-full); background: var(--ink); }
+.range::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -8px; border-radius: 50%; background: var(--ink); border: 4px solid var(--bg); box-shadow: 0 0 0 1px var(--edge-hi); transition: transform 300ms var(--ease); }
+.range::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--ink); border: 4px solid var(--bg); box-shadow: 0 0 0 1px var(--edge-hi); }
+.range:active::-webkit-slider-thumb { transform: scale(1.25); }
+
+/* Option tiles. The radio sits on top of its tile so one tap always lands on it. */
+.opts { display: grid; gap: var(--s75); }
+.opts.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.opts.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.opt { position: relative; border-radius: var(--r-2xl); }
+.opt input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; z-index: 2; }
+.opt label {
+  display: grid; justify-items: center; gap: var(--s75); padding: var(--s75) var(--s50) var(--s100); height: 100%; text-align: center;
+  border-radius: var(--r-2xl); border: 1px solid var(--edge); background: var(--glass);
+  font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted);
+  transition: background-color 300ms var(--ease), border-color 300ms var(--ease), color 300ms var(--ease), transform 300ms var(--ease);
+}
+html[lang="ar"] .opt label { font-size: 13px; line-height: 18px; }
+.opt label.glyph-only { padding: var(--s75); }
+@media (hover: hover) { .opt:hover label { background: var(--glass-hi); color: var(--ink); transform: translateY(-2px); } }
+.opt input:checked + label { border-color: var(--edge-hi); background: var(--glass-hi); color: var(--ink); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.opt input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
+.opt svg { width: 100%; max-width: 52px; aspect-ratio: 1; border-radius: var(--r-lg); background: var(--film); display: block; }
+.opt-cap { display: flex; gap: var(--s75); align-items: baseline; flex-wrap: wrap; min-height: 20px; font-size: 14px; line-height: 20px; }
+.opt-cap b { font-weight: 600; }
+.opt-cap span { color: var(--muted); }
+
+.samples { display: grid; gap: var(--s75); }
+.sample-list { display: flex; flex-wrap: wrap; gap: var(--s75); }
+.sample { border: 1px solid var(--edge); background: transparent; border-radius: var(--r-full); padding: var(--s50) var(--s100); font-size: 13px; line-height: 18px; color: var(--muted); cursor: pointer; transition: background-color 300ms var(--ease), color 300ms var(--ease), border-color 300ms var(--ease); }
+@media (hover: hover) { .sample:hover { background: var(--glass-hi); color: var(--ink); } }
+.sample.on { border-color: var(--accent); color: var(--ink); }
+
+/* Viewer */
+.viewer { justify-items: center; text-align: center; position: relative; }
+.viewer .label { color: var(--muted); }
+.badge { position: absolute; top: var(--s200); inset-inline-start: var(--s200); display: inline-flex; align-items: center; gap: var(--s75); padding: var(--s50) var(--s100); border-radius: var(--r-full); background: var(--well); border: 1px solid var(--edge); font-size: 12px; line-height: 16px; max-width: calc(100% - 32px); }
+.badge b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.badge i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.badge .tag { color: var(--muted); white-space: nowrap; }
+.stage { position: relative; width: min(100%, 360px); aspect-ratio: 1; margin-top: var(--s200); }
+.ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+html[dir="rtl"] .ring { transform: rotate(-90deg) scaleY(-1); }
+.ring .track { stroke: var(--edge); }
+.film-wrap { position: absolute; inset: 9%; border-radius: 50%; overflow: hidden; background: var(--film); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), inset 0 0 60px rgba(0,0,0,.9), 0 30px 80px -30px rgba(0,0,0,.6); --mx: 50%; --my: 40%; }
+.film-wrap::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at var(--mx) var(--my), rgba(190,225,235,.16), transparent 42%); mix-blend-mode: screen; }
+.film { width: 100%; height: 100%; display: block; }
+.marker { position: absolute; top: 18%; left: 22%; font: 500 11px/1 var(--mono); letter-spacing: .14em; color: rgba(255,255,255,.55); pointer-events: none; }
+.readout { display: grid; gap: var(--s75); justify-items: center; }
+.pct { font: 500 72px/1 var(--mono); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; direction: ltr; }
+.pct small { font-size: 30px; color: var(--muted); letter-spacing: 0; }
+.verdict { display: inline-flex; align-items: center; gap: var(--s75); padding: var(--s75) var(--s200); border-radius: var(--r-full); font-size: 14px; line-height: 20px; font-weight: 600; border: 1px solid currentColor; background: color-mix(in srgb, currentColor 10%, transparent); transition: color 500ms var(--ease); }
+.verdict[data-v="malignant"] { color: var(--malignant); }
+.verdict[data-v="benign"] { color: var(--benign); }
+.truth { font-size: 13px; line-height: 18px; color: var(--muted); min-height: 36px; max-width: 34ch; }
+.truth b { color: var(--ink); font-weight: 600; }
+.truth .warn { color: var(--malignant); font-weight: 600; }
+.note { font-size: 12px; line-height: 16px; color: var(--faint); }
+
+/* Why */
+.seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: var(--r-2xl); background: var(--well); border: 1px solid var(--edge); }
+.seg .ind { position: absolute; top: 3px; bottom: 3px; left: 0; width: 0; border-radius: var(--r-xl); background: var(--glass-hi); box-shadow: inset 0 0 0 1px var(--edge); pointer-events: none; }
+.seg .opt label { border: 0; background: transparent !important; box-shadow: none !important; border-radius: var(--r-xl); padding: var(--s100); justify-items: start; text-align: start; gap: 2px; position: relative; z-index: 1; }
+@media (hover: hover) { .seg .opt:hover label { transform: none; } }
+.seg b { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--ink); }
+.drivers { list-style: none; padding: 0; display: grid; gap: var(--s200); }
+.drv { display: grid; gap: var(--s75); }
+.drv-top { display: flex; justify-content: space-between; gap: var(--s100); font-size: 14px; line-height: 20px; }
+.drv-top .mono { font-size: 13px; color: var(--muted); direction: ltr; unicode-bidi: isolate; }
+.bar { position: relative; height: 8px; border-radius: var(--r-full); background: var(--well); }
+.bar::before { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: var(--edge-hi); }
+.bar i { position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; border-radius: var(--r-full); transform-origin: left center; transform: scaleX(0); }
+.axis { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; color: var(--faint); }
+html[dir="rtl"] .bar, html[dir="rtl"] .axis { direction: ltr; }
+.tally { font-size: 14px; line-height: 22px; color: var(--muted); padding-top: var(--s200); border-top: 1px solid var(--edge); }
+.tally b { color: var(--ink); font-weight: 500; font-family: var(--mono); }
+
+/* Sections */
+.section-head { display: grid; gap: var(--s75); margin-bottom: var(--s300); max-width: 680px; }
+.section-head h2 { font-size: 30px; line-height: 36px; letter-spacing: -0.015em; }
+html[lang="ar"] .section-head h2 { letter-spacing: 0; line-height: 44px; }
+.w { display: inline-block; }
+
+/* Gallery: real mammograms, flip cards. Both faces share one grid cell, so the card is as tall as its taller face. */
+.gallery { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s200); }
+@media (max-width: 1100px) { .gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) {
+  /* Phone: one swipeable row, so each card is wide enough for its back text. */
+  .gallery { display: flex; gap: var(--s100); overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+    margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px))); padding: var(--s75) max(16px, env(safe-area-inset-left, 0px)) var(--s200); scrollbar-width: none; }
+  .gallery::-webkit-scrollbar { display: none; }
+  .card { flex: 0 0 78%; scroll-snap-align: center; }
+}
+.card { perspective: 1100px; cursor: pointer; border-radius: var(--r-3xl); }
+.card-inner { display: grid; height: 100%; transform-style: preserve-3d; transition: transform 800ms var(--ease); }
+.card.flipped .card-inner { transform: rotateY(180deg); }
+.face { grid-area: 1 / 1; -webkit-backface-visibility: hidden; backface-visibility: hidden; padding: var(--s100); display: flex; flex-direction: column; gap: var(--s75); border-radius: var(--r-3xl); min-width: 0; }
+.back { transform: rotateY(180deg); padding: var(--s200); justify-content: space-between; gap: var(--s200); }
+.photo { position: relative; aspect-ratio: 1; border-radius: var(--r-2xl); overflow: hidden; background: var(--film); flex: none; }
+.photo img, .photo > svg { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo .mini { position: absolute; bottom: var(--s75); inset-inline-end: var(--s75); width: 30%; aspect-ratio: 1; border-radius: var(--r-lg); overflow: hidden; box-shadow: 0 0 0 1.5px rgba(255,255,255,.55), 0 6px 16px rgba(0,0,0,.5); }
+.photo .mini svg { width: 100%; height: 100%; display: block; }
+.photo .src { position: absolute; top: var(--s75); inset-inline-start: var(--s75); font: 500 10px/14px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: #fff; background: rgba(0,0,0,.55); padding: 2px 6px; border-radius: var(--r-full); }
+html[lang="ar"] .photo .src { font-family: var(--font-ar); letter-spacing: 0; text-transform: none; }
+.front .txt { display: grid; gap: var(--s50); padding: 0 var(--s50) var(--s50); }
+.face h3 { font-size: 15px; line-height: 20px; font-weight: 600; }
+.kind { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; font-weight: 600; }
+.kind i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.facts { display: grid; gap: 2px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.facts b { color: var(--ink); font-weight: 500; }
+.back p { font-size: 13px; line-height: 18px; color: var(--muted); }
+.credit { font-size: 11px; line-height: 15px; color: var(--faint); }
+.credit a { color: var(--muted); }
+.model-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s75); font-size: 12px; line-height: 16px; padding-top: var(--s75); border-top: 1px solid var(--edge); }
+.model-line .mono { font-size: 16px; color: var(--ink); }
+.model-line .wrong { color: var(--malignant); font-weight: 600; }
+.load { display: inline-flex; justify-content: center; align-items: center; gap: var(--s50); border: 1px solid var(--edge-hi); background: var(--glass-hi); color: var(--ink); border-radius: var(--r-full); padding: var(--s75) var(--s100); font-size: 13px; line-height: 18px; font-weight: 600; cursor: pointer; }
+.load svg { width: 14px; height: 14px; }
+html[dir="rtl"] .load svg { transform: scaleX(-1); }
+
+/* Proof */
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s200); }
+@media (max-width: 960px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .stats { grid-template-columns: 1fr; } }
+.stat { padding: var(--s300); display: grid; gap: var(--s75); align-content: start; }
+.stat .big { font: 500 48px/1 var(--mono); letter-spacing: -0.03em; direction: ltr; text-align: start; }
+.stat .t { font-size: 14px; line-height: 20px; font-weight: 600; }
+.stat p { font-size: 14px; line-height: 20px; color: var(--muted); }
+
+/* FAQ */
+.faq { display: grid; gap: var(--s75); max-width: 860px; }
+.faq details { border-radius: var(--r-2xl); }
+.faq summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: var(--s200); padding: var(--s200) var(--s300); font-size: 16px; line-height: 24px; font-weight: 500; border-radius: var(--r-2xl); transition: background-color 300ms var(--ease); }
+.faq summary::-webkit-details-marker { display: none; }
+@media (hover: hover) { .faq summary:hover { background: var(--glass-hi); } }
+.faq summary .ic { color: var(--muted); }
+.faq .a-wrap { overflow: hidden; }
+.faq .a { padding: 0 var(--s300) var(--s300); color: var(--muted); max-width: 72ch; }
+
+footer { position: relative; z-index: 1; max-width: 1240px; margin: 0 auto; padding-block: var(--s300) var(--s600); display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s200); font-size: 13px; line-height: 18px; color: var(--faint); border-top: 1px solid var(--edge); }
+footer a { display: inline-flex; gap: var(--s50); align-items: center; color: var(--muted); }
+
+/* Dot, the guide */
+.buddy { position: fixed; z-index: 14; bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s300)); inset-inline-end: max(24px, env(safe-area-inset-right, 0px)); width: 76px; height: 76px; border: 0; padding: 0; background: transparent; cursor: pointer; visibility: hidden; }
+.buddy svg { width: 100%; height: 100%; overflow: visible; display: block; filter: drop-shadow(0 10px 18px rgba(0,0,0,.35)); }
+.say { position: fixed; z-index: 14; bottom: calc(env(safe-area-inset-bottom, 0px) + 112px); inset-inline-end: max(24px, env(safe-area-inset-right, 0px)); max-width: min(300px, calc(100vw - 48px)); padding: var(--s100) var(--s200); border-radius: var(--r-2xl); font-size: 14px; line-height: 20px; visibility: hidden; }
+.say::after { content: ""; position: absolute; bottom: -6px; inset-inline-end: 30px; width: 12px; height: 12px; background: inherit; border-inline-end: 1px solid var(--edge); border-bottom: 1px solid var(--edge); transform: rotate(45deg); }
+.chat { position: fixed; z-index: 15; bottom: calc(env(safe-area-inset-bottom, 0px) + 112px); inset-inline-end: max(24px, env(safe-area-inset-right, 0px)); width: min(360px, calc(100vw - 32px)); max-height: min(70vh, 560px); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; visibility: hidden; overflow: hidden; }
+.chat-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s100); padding: var(--s100) var(--s200); border-bottom: 1px solid var(--edge); }
+.chat-head b { font-size: 14px; line-height: 20px; font-weight: 600; }
+.chat-x { border: 0; background: var(--well); width: 28px; height: 28px; border-radius: 50%; cursor: pointer; display: grid; place-items: center; }
+.chat-log { overflow-y: auto; padding: var(--s200); display: grid; gap: var(--s100); align-content: start; }
+.msg { max-width: 88%; padding: var(--s75) var(--s100); border-radius: var(--r-xl); font-size: 14px; line-height: 20px; }
+.msg.dot { background: var(--glass-hi); border: 1px solid var(--edge); justify-self: start; }
+.msg.me { background: color-mix(in srgb, var(--accent) 22%, transparent); justify-self: end; }
+.chat-qs { display: flex; flex-wrap: wrap; gap: var(--s50); padding: var(--s100) var(--s200) var(--s200); border-top: 1px solid var(--edge); max-height: 200px; overflow-y: auto; }
+.chat-qs button { border: 1px solid var(--edge); background: transparent; border-radius: var(--r-full); padding: var(--s50) var(--s100); font-size: 12px; line-height: 16px; cursor: pointer; color: var(--ink); text-align: start; }
+
+/* Mobile result dock */
+.dock { position: fixed; z-index: 12; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s200)); transform: translate(-50%, 160%); display: none; align-items: center; gap: var(--s100); padding: var(--s75) var(--s200) var(--s75) var(--s75); border-radius: var(--r-full); transition: transform 500ms var(--ease); white-space: nowrap; }
+.dock.show { transform: translate(-50%, 0); }
+.dock .dot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font: 500 12px/1 var(--mono); background: var(--well); border: 2px solid currentColor; }
+.dock span { font-size: 14px; line-height: 20px; font-weight: 500; color: var(--ink); }
+@media (max-width: 760px) {
+  .dock { display: flex; }
+  .buddy { width: 60px; height: 60px; bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); inset-inline-end: 16px; }
+  .say, .chat { bottom: calc(env(safe-area-inset-bottom, 0px) + 148px); inset-inline-end: 16px; }
+}
+@media (max-width: 560px) {
+  .panel { padding: var(--s200); }
+  .opts.five { gap: var(--s50); }
+  .pct { font-size: 60px; }
+  .face h3 { font-size: 14px; line-height: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0ms !important; animation: none !important; }
+}
+</style>
+<style>:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); } [hidden] { display: none !important; }</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div class="grain" aria-hidden="true"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="gb7" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="7"/></filter>
+  <filter id="gb10" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="10"/></filter>
+  <filter id="gb3" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3"/></filter>
+</defs></svg>
+
+<header class="top glass">
+  <a class="brand" href="#app" aria-label="Mass Check">
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-opacity=".35" stroke-width="1.5"/><path d="M12 2a10 10 0 0 1 9.5 13.1" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg>
+    <span data-i18n="brand">Mass Check</span>
+  </a>
+  <div class="controls">
+    <button type="button" class="demo-btn rp" id="demoBtn" aria-pressed="true">
+      <svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" id="demoIcon"><path id="demoPath" d="M216,48V208a16,16,0,0,1-16,16H160a16,16,0,0,1-16-16V48a16,16,0,0,1,16-16h40A16,16,0,0,1,216,48ZM96,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16H96a16,16,0,0,0,16-16V48A16,16,0,0,0,96,32Z"/></svg>
+      <span class="txt" data-i18n="demo">Demo</span>
+    </button>
+    <button type="button" class="daynight" id="themeToggle" role="switch" aria-checked="true" aria-label="Dark mode">
+      <span class="night"></span>
+      <span class="star" style="left:12px;top:8px"></span><span class="star" style="left:20px;top:18px"></span><span class="star" style="left:9px;top:21px"></span><span class="star" style="left:26px;top:7px"></span>
+      <span class="cloud" style="width:18px;left:34px;top:17px"></span><span class="cloud" style="width:12px;left:46px;top:9px"></span>
+      <span class="knob"><span class="crater" style="width:6px;height:6px;left:5px;top:6px"></span><span class="crater" style="width:4px;height:4px;left:14px;top:13px"></span><span class="crater" style="width:3px;height:3px;left:8px;top:16px"></span></span>
+    </button>
+    <div class="pill" role="group" aria-label="Language" dir="ltr" id="langPill">
+      <span class="ind"></span>
+      <button type="button" data-lang="en" aria-pressed="true">EN</button>
+      <button type="button" data-lang="ar" aria-pressed="false">عربي</button>
+    </div>
+  </div>
+</header>
+
+<main id="app">
+  <section class="intro" data-in>
+    <span class="eyebrow" data-i18n="eyebrow">Mammography · UCI dataset</span>
+    <h1 data-i18n="h1">Benign or malignant?</h1>
+    <p data-i18n="sub">Describe the mass the way the radiology report does.</p>
+    <div class="chips">
+      <span class="chip-stat"><b>887</b><span data-i18n="chip1">biopsy confirmed cases</span></span>
+      <span class="chip-stat"><b>80.8%</b><span data-i18n="chip2">accuracy on unseen cases</span></span>
+      <span class="chip-stat"><b>0.87</b><span data-i18n="chip3">AUC</span></span>
+    </div>
+  </section>
+
+  <div class="app">
+    <form class="panel glass inputs" id="form" autocomplete="off" data-in>
+      <h2 data-i18n="describe">Describe the mass</h2>
+      <div class="age">
+        <div class="label-row"><label class="label" for="age" data-i18n="age">Patient age</label><span class="hint" data-i18n="ageHint">18 to 96 in the data</span></div>
+        <div class="age-val"><span id="ageVal">58</span><small data-i18n="years">years</small></div>
+        <input class="range" type="range" id="age" min="18" max="96" value="58">
+      </div>
+      <fieldset class="f">
+        <legend class="label-row"><span class="label" data-i18n="shape">Shape</span><span class="hint">BI‑RADS lexicon</span></legend>
+        <div class="opts four" id="shape"></div>
+      </fieldset>
+      <fieldset class="f">
+        <legend class="label-row"><span class="label" data-i18n="margin">Margin</span><span class="hint" data-i18n="marginHint">the edge of the mass</span></legend>
+        <div class="opts five" id="margin"></div>
+        <p class="opt-cap" id="marginCap" aria-hidden="true"></p>
+      </fieldset>
+      <div class="samples">
+        <span class="hint" data-i18n="tryReal">Try a real case from the data</span>
+        <div class="sample-list" id="samples"></div>
+      </div>
+    </form>
+
+    <section class="panel glass viewer" id="viewer" aria-live="polite" data-in>
+      <div class="badge" id="badge" hidden><i id="badgeDot"></i><b id="badgeName"></b><span class="tag" id="badgeTag"></span></div>
+      <span class="label" data-i18n="chance" style="margin-top:var(--s300)">Chance of malignancy</span>
+      <div class="stage" id="stage">
+        <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
+          <circle class="track" cx="50" cy="50" r="48" fill="none" stroke-width="1.6"/>
+          <circle id="arc" cx="50" cy="50" r="48" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="301.6" stroke-dashoffset="301.6"/>
+          <g id="cutTick"><line x1="50" y1="0" x2="50" y2="5" stroke="var(--ink)" stroke-opacity=".7" stroke-width=".8"/></g>
+        </svg>
+        <div class="film-wrap" id="filmWrap">
+          <svg class="film" viewBox="0 0 200 200" aria-hidden="true">
+            <defs>
+              <radialGradient id="massFill" cx="45%" cy="40%" r="62%"><stop offset="0" stop-color="var(--mass)" stop-opacity=".97"/><stop offset=".7" stop-color="var(--mass)" stop-opacity=".72"/><stop offset="1" stop-color="var(--mass)" stop-opacity=".45"/></radialGradient>
+              <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur id="softBlur" stdDeviation="0.6"/></filter>
+              <radialGradient id="tissue" cx="50%" cy="50%" r="55%"><stop offset="0" stop-color="#1b2429"/><stop offset="1" stop-color="#020304"/></radialGradient>
+            </defs>
+            <rect width="200" height="200" fill="url(#tissue)"/>
+            <g id="strands" fill="none" stroke="#c9d6db" stroke-linecap="round"></g>
+            <g id="massGroup" filter="url(#soft)" style="transform-origin:100px 100px">
+              <path id="spikes" fill="none" stroke="var(--mass)" stroke-width="1.1" stroke-linecap="round" opacity="0"/>
+              <path id="mass" fill="url(#massFill)" stroke="var(--mass)" stroke-width="2.4" stroke-opacity="0"/>
+              <ellipse id="core" cx="100" cy="100" rx="11" ry="9" fill="#05080a" opacity="0" filter="url(#gb3)"/>
+              <g id="calc" fill="#ffffff" opacity="0"><circle cx="92" cy="94" r="4.5"/><circle cx="104" cy="90" r="3"/><circle cx="110" cy="103" r="5"/><circle cx="96" cy="108" r="3.5"/><circle cx="86" cy="101" r="2.5"/></g>
+            </g>
+            <ellipse id="veil" cx="128" cy="86" rx="40" ry="30" fill="#c9d6db" opacity="0" filter="url(#gb7)"/>
+          </svg>
+          <span class="marker">L · CC</span>
+        </div>
+      </div>
+      <div class="readout">
+        <div class="pct"><span id="pct">0</span><small>%</small></div>
+        <span class="verdict" id="verdict" data-v="benign"></span>
+        <p class="truth" id="truth"></p>
+      </div>
+      <p class="note" data-i18n="note">For learning and second opinions. Not a diagnosis.</p>
+    </section>
+
+    <section class="panel glass why" data-in>
+      <h2 data-i18n="whyTitle">What moved it</h2>
+      <ul class="drivers" id="drivers"></ul>
+      <div class="axis" aria-hidden="true"><span id="axL"></span><span id="axR"></span></div>
+      <div style="display:grid;gap:var(--s100)">
+        <span class="label" data-i18n="cutoff">Decision threshold</span>
+        <div class="seg" id="mode" dir="ltr">
+          <span class="ind"></span>
+          <div class="opt"><input type="radio" name="mode" id="m-bal" value="default" checked><label for="m-bal"><b data-i18n="balanced">Balanced · 50%</b><span data-i18n="balancedHint">best overall accuracy</span></label></div>
+          <div class="opt"><input type="radio" name="mode" id="m-scr" value="screening"><label for="m-scr"><b data-i18n="screen">Screening · 14%</b><span data-i18n="screenHint">misses fewer cancers</span></label></div>
+        </div>
+      </div>
+      <p class="tally" id="tally"></p>
+    </section>
+  </div>
+
+  <section id="types" data-reveal>
+    <div class="section-head">
+      <h2 data-i18n="galTitle" data-split>What masses look like on a mammogram</h2>
+      <p class="muted" data-i18n="galSub"></p>
+    </div>
+    <div class="gallery" id="gallery"></div>
+  </section>
+
+  <section id="proof" data-reveal>
+    <div class="section-head">
+      <h2 data-i18n="proofTitle" data-split>Tested on cases it never saw</h2>
+      <p class="muted" data-i18n="proofSub"></p>
+    </div>
+    <div class="stats">
+      <div class="stat glass"><span class="big" data-count="0.87" data-dec="2">0.87</span><span class="t">AUC</span><p data-i18n="s1"></p></div>
+      <div class="stat glass"><span class="big" data-count="80.8" data-dec="1" data-suf="%">80.8%</span><span class="t" data-i18n="s2t"></span><p data-i18n="s2"></p></div>
+      <div class="stat glass"><span class="big" data-count="83.1" data-dec="1" data-suf="%">83.1%</span><span class="t" data-i18n="s3t"></span><p data-i18n="s3"></p></div>
+      <div class="stat glass"><span class="big" data-count="78.8" data-dec="1" data-suf="%">78.8%</span><span class="t" data-i18n="s4t"></span><p data-i18n="s4"></p></div>
+    </div>
+  </section>
+
+  <section id="faq" data-reveal>
+    <div class="section-head">
+      <h2 data-i18n="faqTitle" data-split>Questions</h2>
+      <p class="muted" data-i18n="faqSub"></p>
+    </div>
+    <div class="faq" id="faqList"></div>
+  </section>
+</main>
+
+<footer>
+  <span data-i18n="foot">Student project. Nothing you enter leaves your browser.</span>
+  <a href="https://archive.ics.uci.edu/dataset/161/mammographic+mass" target="_blank" rel="noopener"><span data-i18n="source">Data source: UCI</span>
+    <svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M200,64V168a8,8,0,0,1-16,0V83.31L69.66,197.66a8,8,0,0,1-11.32-11.32L172.69,72H88a8,8,0,0,1,0-16H192A8,8,0,0,1,200,64Z"/></svg></a>
+</footer>
+
+<div class="dock glass" id="dock" aria-hidden="true"><span class="dot" id="dockPct">0</span><span id="dockTxt"></span></div>
+
+<button type="button" class="buddy" id="buddy" aria-label="Dot">
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <defs><radialGradient id="dotBody" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#bff3ef"/><stop offset=".55" stop-color="#5fd0ca"/><stop offset="1" stop-color="#2a9e98"/></radialGradient></defs>
+    <ellipse cx="50" cy="94" rx="24" ry="4" fill="rgba(0,0,0,.18)" id="dotShadow"/>
+    <g id="dotBodyG" style="transform-origin:50px 90px">
+      <path id="dotBlob" d="M50 12C72 12 88 30 88 54C88 76 72 90 50 90C28 90 12 76 12 54C12 30 28 12 50 12Z" fill="url(#dotBody)"/>
+      <ellipse cx="36" cy="28" rx="9" ry="5" fill="#fff" opacity=".45" transform="rotate(-25 36 28)"/>
+      <g id="dotArmL" style="transform-origin:16px 60px"><path d="M15 60 Q4 56 6 46" stroke="#2a9e98" stroke-width="5" stroke-linecap="round" fill="none"/></g>
+      <g id="dotArmR" style="transform-origin:84px 60px"><path d="M85 60 Q96 56 94 46" stroke="#2a9e98" stroke-width="5" stroke-linecap="round" fill="none"/></g>
+      <g id="dotEyes" style="transform-origin:50px 46px">
+        <ellipse cx="38" cy="46" rx="9" ry="10.5" fill="#fff"/><ellipse cx="62" cy="46" rx="9" ry="10.5" fill="#fff"/>
+        <g id="dotPupils"><circle cx="38" cy="47" r="4.6" fill="#0d1b21"/><circle cx="62" cy="47" r="4.6" fill="#0d1b21"/><circle cx="39.6" cy="45" r="1.4" fill="#fff"/><circle cx="63.6" cy="45" r="1.4" fill="#fff"/></g>
+      </g>
+      <ellipse cx="29" cy="62" rx="5" ry="3" fill="#ff9e9e" opacity=".55"/><ellipse cx="71" cy="62" rx="5" ry="3" fill="#ff9e9e" opacity=".55"/>
+      <path id="dotMouth" d="M43 64 Q50 70 57 64" stroke="#0d1b21" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+    </g>
+  </svg>
+</button>
+<div class="say glass" id="say" role="status"></div>
+<div class="chat glass" id="chat" role="dialog" aria-labelledby="chatTitle">
+  <div class="chat-head"><b id="chatTitle"></b><button type="button" class="chat-x" id="chatX" aria-label="Close"><svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></svg></button></div>
+  <div class="chat-log" id="chatLog"></div>
+  <div class="chat-qs" id="chatQs"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script>
+/* ---------- Model: exported by train.py (model.json). p = sigmoid(intercept + contributions) ---------- */
+const MODEL = {
+  intercept: -0.107714,
+  age: { mean: 55.421646, scale: 14.645003, coef: 0.782908 },
+  shape: { 1: -0.347159, 2: -0.767564, 3: 0.149620, 4: 0.898168 },
+  margin: { 1: -1.251734, 2: 0.237600, 3: -0.017447, 4: 0.254180, 5: 0.710465 },
+  cutoff: { default: 0.5, screening: 0.1359 },
+  tally: { default: { tp: 348, fn: 71, tn: 369, fp: 99 }, screening: { tp: 399, fn: 20, tn: 227, fp: 241 } },
+};
+const predict = (age, shape, margin) => {
+  const ageW = MODEL.age.coef * (age - MODEL.age.mean) / MODEL.age.scale;
+  const shapeW = MODEL.shape[shape], marginW = MODEL.margin[margin];
+  return { p: 1 / (1 + Math.exp(-(MODEL.intercept + ageW + shapeW + marginW))), ageW, shapeW, marginW };
+};
+
+/* ---------- Common breast masses (BI-RADS shape / margin codes) ----------
+   kind: b benign, m malignant, bm benign that looks suspicious, mm malignant that looks benign.
+   look: z size, f fat (dark centre, bright rim), k dark core, c popcorn calcification.
+   photo: a real mammogram from Wikimedia Commons, cropped to the mass. */
+const MASSES = [
+  { id: "cyst", age: 45, shape: 1, margin: 1, kind: "b", look: { z: 0.9 },
+    photo: { src: "img/cyst.jpg", by: "Erik S Storm, MedPix (NLM)", lic: "CC BY-NC-ND", url: "https://openi.nlm.nih.gov/detailedresult?img=MPX1196_synpic26189&req=4", contain: true } },
+  { id: "fibro", age: 28, shape: 2, margin: 1, kind: "b", look: { c: 0.6 },
+    photo: { src: "img/fibro.jpg", by: "S Bhimji MD", lic: "CC BY-SA 4.0", url: "https://commons.wikimedia.org/wiki/File:Fibroadenoma.jpg" } },
+  { id: "lipoma", age: 52, shape: 2, margin: 1, kind: "b", look: { f: 1, z: 1.1 },
+    photo: { src: "img/lipoma.jpg", by: "Hellerhoff", lic: "CC BY-SA 4.0", url: "https://commons.wikimedia.org/wiki/File:Grosses_Lipom_der_Mamma_50W_-_MR_axial_T2_T1FSKM_und_Mammographie_-_001.jpg" } },
+  { id: "phyllodes", age: 42, shape: 3, margin: 1, kind: "b", look: { z: 1.3 },
+    photo: { src: "img/phyllodes.jpg", by: "Hellerhoff", lic: "CC BY-SA 3.0", url: "https://commons.wikimedia.org/wiki/File:Phylloidestumor_der_Mamma_-_Mammographie.jpg" } },
+  { id: "papilloma", age: 48, shape: 2, margin: 3, kind: "b", look: { z: 0.55 },
+    photo: { src: "img/papilloma.jpg", by: "SCiardullo", lic: "CC BY-SA 4.0", url: "https://commons.wikimedia.org/wiki/File:N%C3%B3dulo_BR_3_Magnificaci%C3%B3n_en_incidencia_CC.JPG", unconfirmed: true } },
+  { id: "necrosis", age: 55, shape: 4, margin: 4, kind: "bm", look: { f: 0.55 },
+    photo: { src: "img/necrosis.jpg", by: "Hellerhoff", lic: "CC BY-SA 4.0", url: "https://commons.wikimedia.org/wiki/File:Postoperative_Liponekrose_der_Mamma_86W_-_MG_-_001.jpg" } },
+  { id: "scar", age: 50, shape: 4, margin: 5, kind: "bm", look: { k: 1, z: 0.6 },
+    photo: { src: "img/scar.jpg", by: "Trombadori et al., La Radiologia Medica 2021", lic: "CC BY 4.0, cropped", url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC8154762/" } },
+  { id: "idc", age: 62, shape: 4, margin: 5, kind: "m", look: {},
+    photo: { src: "img/idc.jpg", by: "SCiardullo", lic: "CC BY-SA 4.0", url: "https://commons.wikimedia.org/wiki/File:N%C3%B3dulo_BR_5_proyecci%C3%B3n_CC.JPG" } },
+  { id: "ilc", age: 60, shape: 4, margin: 4, kind: "m", look: { z: 1.15 },
+    photo: { src: "img/ilc.jpg", by: "Public domain", lic: "", url: "https://commons.wikimedia.org/wiki/File:Mammogram_with_subtle_cancer.jpg", unconfirmed: true } },
+  { id: "mucinous", age: 70, shape: 1, margin: 2, kind: "mm", look: {},
+    photo: { src: "img/mucinous.jpg", by: "Public domain", lic: "", url: "https://commons.wikimedia.org/wiki/File:Mammo_breast_cancer.jpg", unconfirmed: true } },
+];
+const isMalignant = k => k === "m" || k === "mm";
+
+/* ---------- Copy ---------- */
+const B = s => `<bdi dir="ltr">${s}</bdi>`;
+const T = {
+  en: {
+    brand: "Mass Check", demo: "Demo", darkLabel: "Dark mode",
+    eyebrow: "Mammography · UCI dataset", h1: "Benign or malignant?",
+    sub: "Describe the mass the way the radiology report does. The model gives the chance it is malignant and shows what moved that number.",
+    chip1: "biopsy confirmed cases", chip2: "accuracy on unseen cases", chip3: "AUC",
+    describe: "Describe the mass", age: "Patient age", ageHint: "18 to 96 in the data", years: "years",
+    shape: "Shape", margin: "Margin", marginHint: "the edge of the mass", tryReal: "Try a real case from the data",
+    chance: "Chance of malignancy", note: "For learning and second opinions. Not a diagnosis.",
+    whyTitle: "What moved it", axL: "toward benign", axR: "toward malignant", cutoff: "Decision threshold",
+    balanced: "Balanced · 50%", balancedHint: "best overall accuracy", screen: "Screening · 14%", screenHint: "misses fewer cancers",
+    above: "Above the threshold · biopsy advised", below: "Below the threshold · likely benign",
+    dockAbove: "biopsy advised", dockBelow: "likely benign",
+    tally: t => `At this threshold, of <b>419</b> cancers it caught <b>${t.tp}</b> and missed <b>${t.fn}</b>. Of <b>468</b> benign masses it cleared <b>${t.tn}</b>.`,
+    truth: r => `Biopsy result for this case: <b>${r ? "malignant" : "benign"}</b>`,
+    wrong: "The model gets this one wrong.",
+    rowAge: a => `Age ${a}`, rowShape: s => `${s} shape`, rowMargin: m => `${m} margin`,
+    shapes: ["Round", "Oval", "Lobular", "Irregular"],
+    margins: ["Circumscribed", "Microlobulated", "Obscured", "Ill defined", "Spiculated"],
+    marginDesc: ["sharp, clean edge", "small scalloped bumps along the edge", "edge partly hidden by overlapping tissue", "edge fades into the tissue", "thin lines radiate from the edge"],
+    samples: ["67 · lobular · spiculated", "28 · round · circumscribed", "46 · round · spiculated"],
+    kinds: { b: "Benign", m: "Malignant", bm: "Benign, looks suspicious", mm: "Malignant, looks benign" },
+    galTitle: "What masses look like on a mammogram",
+    galSub: "Real mammograms of ten common breast masses. The small drawing in the corner is how the tool draws the same textbook look. Tap a card to flip it.",
+    real: "Real mammogram", drawn: "Drawing", typical: "Usually", typicalAge: "Typical age", modelSays: "Model says", load: "Open in the tool",
+    noPhoto: "No openly licensed mammogram of this type was found, so this is a drawing.",
+    unconfirmed: "The source does not name the exact type.",
+    photoBy: (by, lic) => `Image: ${by}${lic ? ", " + lic : ""}`,
+    masses: {
+      cyst: ["Simple cyst", "A sac of fluid. Round with a sharp edge; ultrasound confirms it."],
+      fibro: ["Fibroadenoma", "The most common benign tumour in young women. Oval and smooth, and it can calcify like popcorn with age."],
+      lipoma: ["Lipoma", "A ball of fat. It shows dark on the film inside a thin capsule."],
+      phyllodes: ["Phyllodes tumour", "Grows fast and large. Lobulated and smooth, hard to tell from a fibroadenoma on film. Usually benign."],
+      papilloma: ["Intraductal papilloma", "A small growth inside a milk duct, often right behind the nipple, which is where this nodule sits."],
+      necrosis: ["Fat necrosis", "Damaged fat after an injury or surgery. This one calcified after an operation."],
+      scar: ["Radial scar", "Benign, but spiculated with a dark centre, so it is usually removed to be sure."],
+      idc: ["Invasive ductal carcinoma", "The most common breast cancer. The classic look: irregular with a spiculated edge, rated BI‑RADS 5 here."],
+      ilc: ["Invasive lobular carcinoma", "Spreads in single file through the tissue, so it is often this subtle and easy to miss."],
+      mucinous: ["Mucinous carcinoma", "A cancer that looks benign: round with a fairly smooth edge, like the mass in this image."],
+    },
+    proofTitle: "Tested on cases it never saw", proofSub: "The 887 cases were split into ten parts. Each part was scored by a model trained on the other nine.",
+    s1: "How well it ranks cases from low to high risk. The radiologist's BI‑RADS score reaches 0.82 on the same cases.",
+    s2t: "Accuracy", s2: "717 of 887 cases right at the 50% threshold.",
+    s3t: "Cancers caught", s3: "348 of 419. It missed 71, which is why it cannot stand alone.",
+    s4t: "Benign cleared", s4: "369 of 468 benign masses correctly called benign.",
+    faqTitle: "Questions", faqSub: "Read them here, or tap Dot and ask.",
+    faq: [
+      ["Can it replace a radiologist?", "No. It reads the radiologist's own description, and at the 50% threshold it still misses 71 of 419 cancers. Use it to learn and to compare opinions."],
+      ["Why don't we upload the mammogram itself?", "The dataset holds descriptions, not images. A radiologist reads the image and writes the shape and margin, and the model works from that. The image is still there, one step earlier."],
+      ["Why is BI‑RADS not an input?", "BI‑RADS is the radiologist's final verdict, built from these same descriptors. Feeding it in lifts accuracy to about 84%, but the model then copies the doctor instead of learning. The dataset's authors mark it as non predictive."],
+      ["Where is the data from, and how was it cleaned?", "Mammographic Mass from UCI: 961 masses read at the University of Erlangen, Germany, between 2003 and 2006, each confirmed by biopsy. Density was dropped because 91% of masses share one value and it carries no weight. Rows missing age, shape or margin were dropped, leaving 887."],
+      ["Why logistic regression and not something bigger?", "Random forest, SVM, KNN and gradient boosting were tried on the same splits and none beat it. It is also the easiest to explain: every descriptor has one clear weight, which is what the bars show."],
+    ],
+    extraQ: [
+      ["What does the percentage mean?", "It is the model's estimate of how likely a mass with this description is malignant, learned from 887 past cases. It is not a diagnosis."],
+      ["What should someone do with a high number?", "Take the report to a doctor. A biopsy is what gives the real answer."],
+    ],
+    dot: {
+      name: "Dot", chatTitle: "Ask Dot", hello: "Hi, I'm Dot. Pick a question and I'll answer it.",
+      galHi: "I'm Dot. Tap a card and I'll tell you what it is.", faqHi: "Got a question? Tap me.",
+      react: (n, k, p, w) => `${n}. ${k}. The model says ${p}%${w ? ", and gets it wrong." : "."}`,
+      tips: ["A spiculated edge is the strongest warning sign on a mammogram.", "Round and smooth usually means benign, but mucinous cancer breaks that rule.", "Fat looks dark on a mammogram. That is how a lipoma gives itself away."],
+      tourHi: "Watch me. I'll fill in a few masses for you.",
+      tourGallery: "Now some real mammograms.",
+      tourProof: "This is how often the model was right on cases it never saw.",
+      tourEnd: "That's the tour. Your turn now.",
+    },
+    foot: "Student project. Nothing you enter leaves your browser.", source: "Data source: UCI",
+  },
+  ar: {
+    brand: "فحص الكتلة", demo: "عرض", darkLabel: "الوضع الداكن",
+    eyebrow: "ماموجرام · داتا UCI", h1: "حميدة ولا خبيثة؟",
+    sub: "اوصف الكتلة زي ما مكتوبة في تقرير الأشعة. الموديل يديك احتمال إنها خبيثة، ويوريك إيه اللي حرّك الرقم.",
+    chip1: "حالة اتأكدت بالعينة", chip2: "دقة على حالات مشافهاش", chip3: "AUC",
+    describe: "اوصف الكتلة", age: "سن الحالة", ageHint: `من ${B("18")} لـ ${B("96")} في الداتا`, years: "سنة",
+    shape: "الشكل", margin: "الحافة", marginHint: "حدود الكتلة", tryReal: "جرّب حالة حقيقية من الداتا",
+    chance: "احتمال إنها خبيثة", note: "للتعلم ولمقارنة الرأي. مش تشخيص.",
+    whyTitle: "إيه اللي حرّكها", axL: "ناحية الحميد", axR: "ناحية الخبيث", cutoff: "حد القرار",
+    balanced: `متوازن · ${B("50%")}`, balancedHint: "أعلى دقة إجمالية", screen: `فحص · ${B("14%")}`, screenHint: "بيفوّت كانسر أقل",
+    above: "فوق حد القرار · محتاجة عينة", below: "تحت حد القرار · أقرب للحميد",
+    dockAbove: "محتاجة عينة", dockBelow: "أقرب للحميد",
+    tally: t => `عند الحد ده، من <b>419</b> حالة كانسر مسك <b>${t.tp}</b> وفوّت <b>${t.fn}</b>. ومن <b>468</b> حالة حميدة عرف <b>${t.tn}</b> صح.`,
+    truth: r => `نتيجة العينة للحالة دي: <b>${r ? "خبيثة" : "حميدة"}</b>`,
+    wrong: "الموديل بيغلط في دي.",
+    rowAge: a => `السن ${B(a)}`, rowShape: s => `شكل ${s}`, rowMargin: m => `حافة ${m}`,
+    shapes: ["دائري", "بيضاوي", "مفصّص", "مش منتظم"],
+    margins: ["محددة", "مفصّصة دقيقة", "مستخبية", "مش واضحة", "شوكية"],
+    marginDesc: ["حافة واضحة وناعمة", "تعاريج صغيرة على طول الحافة", "نسيج مغطي جزء من الحافة", "الحافة سايحة في النسيج", "خطوط رفيعة طالعة من الحافة"],
+    samples: [`${B("67")} · مفصّصة · شوكية`, `${B("28")} · دائرية · محددة`, `${B("46")} · دائرية · شوكية`],
+    kinds: { b: "حميد", m: "خبيث", bm: "حميد بس شكله مريب", mm: "خبيث بس شكله حميد" },
+    galTitle: "شكل الأورام على الماموجرام",
+    galSub: "صور ماموجرام حقيقية لعشر كتل مشهورة في الثدي. الرسمة الصغيرة في الركن هي إزاي الأداة بترسم نفس الشكل. دوس على الكارت عشان يتقلب.",
+    real: "ماموجرام حقيقي", drawn: "رسمة", typical: "غالبا", typicalAge: "السن المعتاد", modelSays: "الموديل بيقول", load: "افتحها في الأداة",
+    noPhoto: "ملقيناش صورة ماموجرام برخصة مفتوحة للنوع ده، فدي رسمة.",
+    unconfirmed: "المصدر مش محدد النوع بالظبط.",
+    photoBy: (by, lic) => `الصورة: ${by}${lic ? "، " + lic : ""}`,
+    masses: {
+      cyst: ["كيس بسيط", "كيس مليان سائل. دائري وحافته حادة، والسونار بيأكده."],
+      fibro: ["ورم ليفي غدي", "أشهر ورم حميد عند البنات الصغيرين. بيضاوي وناعم، ومع السن ممكن يتكلس زي الفشار."],
+      lipoma: ["ورم دهني", "كورة دهون. بتبان غامقة على الفيلم جوه غلاف رفيع."],
+      phyllodes: ["ورم فيلودس", "بيكبر بسرعة وبيبقى كبير. مفصّص وناعم، وصعب يتفرق عن الليفي الغدي على الفيلم. غالبا حميد."],
+      papilloma: ["ورم حليمي في القناة", "زائدة صغيرة جوه قناة اللبن، غالبا ورا الحلمة على طول، وده مكان الكتلة في الصورة."],
+      necrosis: ["نخر دهني", "دهون اتأذت بعد خبطة أو عملية. اللي في الصورة اتكلس بعد عملية."],
+      scar: ["ندبة شعاعية", "حميدة، بس شوكية ومركزها غامق، فغالبا بتتشال عشان نتأكد."],
+      idc: ["سرطان قنوي غازي", "أشهر نوع سرطان ثدي. الشكل الكلاسيكي: مش منتظم وحافته شوكية، واتقيّم هنا BI‑RADS 5."],
+      ilc: ["سرطان فصيصي غازي", "بينتشر في صف واحد جوه النسيج، فغالبا بيبقى خفي كده وسهل يفوت."],
+      mucinous: ["سرطان مخاطي", "سرطان شكله حميد: دائري وحافته شبه ناعمة، زي الكتلة اللي في الصورة."],
+    },
+    proofTitle: "اتختبر على حالات مشافهاش", proofSub: `الـ ${B("887")} حالة اتقسموا عشر أجزاء، وكل جزء اتقيّم بموديل اتدرب على التسعة التانيين.`,
+    s1: `قد إيه بيرتب الحالات صح من الأقل خطورة للأكتر. الـ BI‑RADS بتاع الدكتور جاب ${B("0.82")} على نفس الحالات.`,
+    s2t: "الدقة", s2: `${B("717")} من ${B("887")} حالة صح عند حد ${B("50%")}.`,
+    s3t: "كانسر اتمسك", s3: `${B("348")} من ${B("419")}. فوّت ${B("71")}، وعشان كده مينفعش يشتغل لوحده.`,
+    s4t: "حميد اتعرف صح", s4: `${B("369")} من ${B("468")} كتلة حميدة اتقال عليها حميدة.`,
+    faqTitle: "أسئلة", faqSub: "اقراها هنا، أو دوس على دوت واسأله.",
+    faq: [
+      ["ينفع يحل محل دكتور الأشعة؟", `لأ. هو بيقرا وصف الدكتور نفسه، وعند حد ${B("50%")} لسه بيفوّت ${B("71")} حالة كانسر من ${B("419")}. استخدمه للتعلم ولمقارنة الرأي.`],
+      ["ليه مش بنرفع صورة الأشعة نفسها؟", "الداتا فيها أوصاف مش صور. الدكتور بيقرا الصورة ويكتب الشكل والحافة، والموديل بيشتغل على الوصف ده. يعني الصورة موجودة، بس في الخطوة اللي قبله."],
+      ["ليه BI‑RADS مش من المدخلات؟", `BI‑RADS هو حكم الدكتور النهائي، ومبني على نفس الأوصاف. لو دخّلناه الدقة بتطلع حوالي ${B("84%")}، بس الموديل ساعتها بيقلّد الدكتور بدل ما يتعلم. أصحاب الداتا نفسهم بيقولوا إنه مش متغير تنبؤي.`],
+      ["الداتا منين، واتنضفت إزاي؟", `Mammographic Mass من UCI: ${B("961")} كتلة اتقرت في جامعة Erlangen في ألمانيا بين ${B("2003")} و${B("2006")}، وكل واحدة اتأكدت بالعينة. شلنا الكثافة لأن ${B("91%")} من الكتل ليها نفس القيمة ومالهاش أي وزن، وشلنا الحالات اللي ناقصها السن أو الشكل أو الحافة، فباقي ${B("887")}.`],
+      ["ليه Logistic Regression ومش موديل أكبر؟", "جربنا Random Forest وSVM وKNN وGradient Boosting على نفس التقسيمات ومحدش غلبه. وهو أسهل واحد يتشرح: كل وصف ليه وزن واحد واضح، وده اللي الأشرطة بتوريه."],
+    ],
+    extraQ: [
+      ["النسبة دي معناها إيه؟", `ده تقدير الموديل لاحتمال إن كتلة بالوصف ده تطلع خبيثة، متعلم من ${B("887")} حالة قبل كده. مش تشخيص.`],
+      ["لو الرقم طلع عالي أعمل إيه؟", "ودّي التقرير لدكتور. العينة هي اللي بتدي الإجابة الحقيقية."],
+    ],
+    dot: {
+      name: "دوت", chatTitle: "اسأل دوت", hello: "أهلا، أنا دوت. اختار سؤال وأنا أجاوبك.",
+      galHi: "أنا دوت. دوس على أي كارت وأنا أقولك ده إيه.", faqHi: "عندك سؤال؟ دوس عليا.",
+      react: (n, k, p, w) => `${n}. ${k}. الموديل بيقول ${B(p + "%")}${w ? "، وبيغلط فيها." : "."}`,
+      tips: ["الحافة الشوكية أقوى علامة خطر على الماموجرام.", "الدائري الناعم غالبا حميد، بس السرطان المخاطي بيكسر القاعدة دي.", "الدهون بتبان غامقة على الماموجرام، وده اللي بيفضح الورم الدهني."],
+      tourHi: "بص عليا. هملالك كام كتلة.",
+      tourGallery: "ودي صور ماموجرام حقيقية.",
+      tourProof: "وده قد إيه الموديل صح على حالات مشافهاش.",
+      tourEnd: "كده الجولة خلصت. دورك.",
+    },
+    foot: "مشروع تعليمي. مفيش حاجة بتدخلها بتخرج من المتصفح بتاعك.", source: "مصدر الداتا: UCI",
+  },
+};
+const SAMPLES = [[67, 3, 5, 1], [28, 1, 1, 0], [46, 1, 5, 0]]; // age, shape, margin, biopsy result
+
+/* ---------- Mass geometry ---------- */
+const SHAPE_P = { 1: { e: 1, L: 0, I: 0 }, 2: { e: 0.64, L: 0, I: 0 }, 3: { e: 0.95, L: 1, I: 0 }, 4: { e: 0.96, L: 0, I: 1 } };
+const MARGIN_P = { 1: { m: 0, s: 0, b: 0, o: 0 }, 2: { m: 1, s: 0, b: 0, o: 0 }, 3: { m: 0, s: 0, b: 0, o: 1 }, 4: { m: 0, s: 0, b: 1, o: 0 }, 5: { m: 0, s: 1, b: 0, o: 0 } };
+const LOOK0 = { z: 1, f: 0, k: 0, c: 0 };
+const radius = (t, g) => {
+  const ell = 1 / Math.sqrt(Math.cos(t) ** 2 + (Math.sin(t) / g.e) ** 2);
+  return ell * (1 + g.L * 0.14 * Math.cos(4 * t + 0.4)
+    + g.I * (0.17 * Math.sin(3 * t + 1) + 0.1 * Math.sin(7 * t) + 0.05 * Math.sin(13 * t + 2))
+    + g.m * 0.045 * Math.sin(18 * t));
+};
+function pathFor(g, R, steps = 160) {
+  let d = "";
+  for (let i = 0; i <= steps; i++) {
+    const t = (i / steps) * Math.PI * 2, r = R * radius(t, g);
+    d += (i ? "L" : "M") + (100 + r * Math.cos(t)).toFixed(2) + " " + (100 + r * Math.sin(t)).toFixed(2);
+  }
+  return d + "Z";
+}
+function spikesFor(g, R) {
+  let d = "";
+  for (let i = 0; i < 22; i++) {
+    const t = (i / 22) * Math.PI * 2 + (i % 3) * 0.09, r0 = R * radius(t, g) * 0.92, len = R * (0.55 + ((i * 37) % 11) / 18);
+    const bend = ((i * 53) % 7 - 3) * 0.02;
+    d += `M${(100 + r0 * Math.cos(t)).toFixed(1)} ${(100 + r0 * Math.sin(t)).toFixed(1)}L${(100 + (r0 + len) * Math.cos(t + bend)).toFixed(1)} ${(100 + (r0 + len) * Math.sin(t + bend)).toFixed(1)}`;
+  }
+  return d;
+}
+function strandsSVG(seed0, count, op = 1) {
+  let seed = seed0; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let html = "";
+  for (let i = 0; i < count; i++) {
+    const x = rnd() * 220 - 10, y = rnd() * 220 - 10, a = rnd() * Math.PI, l = 40 + rnd() * 90;
+    const x2 = x + Math.cos(a) * l, y2 = y + Math.sin(a) * l, cx = (x + x2) / 2 + (rnd() - .5) * 40, cy = (y + y2) / 2 + (rnd() - .5) * 40;
+    html += `<path d="M${x.toFixed(1)} ${y.toFixed(1)}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}" stroke-width="${(0.4 + rnd() * 1.4).toFixed(2)}" stroke-opacity="${((0.04 + rnd() * 0.09) * op).toFixed(3)}"/>`;
+  }
+  return html;
+}
+document.getElementById("strands").innerHTML = strandsSVG(7, 34);
+
+function filmSVG(g, R, tissue = false) {
+  const z = g.z ?? 1, r = R * z;
+  const spikes = g.s ? `<path d="${spikesFor(g, r * 0.95)}" stroke="var(--mass)" stroke-width="${R > 40 ? 1.6 : 2.2}" stroke-linecap="round" opacity=".85" fill="none"/>` : "";
+  const blur = g.b ? ` filter="url(#gb10)"` : "";
+  const fat = g.f ? ` fill="#2a3236" fill-opacity="${1 - g.f * 0.2}" stroke="var(--mass)" stroke-width="3" stroke-opacity=".85"` : ` fill="var(--mass)" fill-opacity=".88"`;
+  const veil = g.o ? `<ellipse cx="135" cy="80" rx="${r * 0.95}" ry="${r * 0.72}" fill="#c9d6db" opacity=".5" filter="url(#gb7)"/>` : "";
+  const core = g.k ? `<ellipse cx="100" cy="100" rx="${r * 0.32}" ry="${r * 0.26}" fill="#05080a" filter="url(#gb3)"/>` : "";
+  const calc = g.c ? `<g fill="#fff"><circle cx="92" cy="94" r="5"/><circle cx="105" cy="90" r="3.5"/><circle cx="111" cy="104" r="5.5"/><circle cx="96" cy="109" r="4"/></g>` : "";
+  const bg = tissue ? `<rect width="200" height="200" fill="#0a0f12"/><g fill="none" stroke="#c9d6db" stroke-linecap="round">${strandsSVG(11 + Math.round(R * 7 + (g.e || 1) * 13 + (g.s || 0) * 5), 16, 1.4)}</g>` : "";
+  return `<svg viewBox="0 0 200 200" aria-hidden="true">${bg}${spikes}<path d="${pathFor(g, r)}"${fat}${blur}/>${core}${calc}${veil}</svg>`;
+}
+
+/* ---------- State ---------- */
+const $ = id => document.getElementById(id);
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const D = reduce ? 0 : 1;
+let lang = "en";
+const state = { age: 58, shape: 4, margin: 4, mode: "default", truth: null, caseId: null };
+const geo = { ...SHAPE_P[4], ...MARGIN_P[4], ...LOOK0 };
+const shown = { p: 0, ageW: 0, shapeW: 0, marginW: 0, cut: 0.5 };
+const bgUniforms = { p: 0, light: 0 };
+
+/* ---------- Motion helpers ---------- */
+// Ripple from the press point, on every control.
+function rippleAt(host, x, y) {
+  if (!host || reduce) return;
+  const box = host.classList.contains("opt") ? host.querySelector("label") || host : host.classList.contains("card") ? host.querySelector(".card-inner > .face") : host;
+  if (getComputedStyle(box).position === "static") box.style.position = "relative";
+  box.style.overflow = "hidden";
+  const r = box.getBoundingClientRect(), size = Math.max(r.width, r.height) * 2.2;
+  const s = document.createElement("span"); s.className = "ripple";
+  Object.assign(s.style, { width: size + "px", height: size + "px", left: x - r.left - size / 2 + "px", top: y - r.top - size / 2 + "px" });
+  box.appendChild(s);
+  gsap.fromTo(s, { scale: 0, opacity: 1 }, { scale: 1, opacity: 0, duration: 0.7, ease: "power2.out", onComplete: () => s.remove() });
+}
+addEventListener("pointerdown", e => {
+  rippleAt(e.target.closest(".rp, .opt, .sample, .load, .chip-stat, .faq summary, .chat-qs button, .pill button"), e.clientX, e.clientY);
+}, { passive: true });
+// A sliding highlight behind the active choice of a pill or segmented control.
+function slide(container, active, instant) {
+  const ind = container.querySelector(".ind"); if (!ind || !active) return;
+  const c = container.getBoundingClientRect(), a = active.getBoundingClientRect();
+  gsap.to(ind, { x: a.left - c.left, width: a.width, duration: instant || reduce ? 0 : 0.55, ease: "elastic.out(1, 0.75)" });
+}
+function splitWords(el) {
+  if (!el || el.dataset.splitDone === lang) return;
+  el.innerHTML = el.textContent.trim().split(/\s+/).map(w => `<span class="w">${w}</span>`).join(" ");
+  el.dataset.splitDone = lang;
+}
+
+/* ---------- Build options ---------- */
+function marginCaption(c) {
+  const t = T[lang];
+  $("marginCap").innerHTML = `<b>${t.margins[c - 1]}</b><span>${t.marginDesc[c - 1]}</span>`;
+}
+function buildOptions() {
+  const t = T[lang];
+  $("shape").innerHTML = [1, 2, 3, 4].map(c => `<div class="opt"><input type="radio" name="shape" id="sh${c}" value="${c}" ${c === state.shape ? "checked" : ""}><label for="sh${c}">${filmSVG({ ...SHAPE_P[c], m: 0 }, 58)}<span>${t.shapes[c - 1]}</span></label></div>`).join("");
+  $("margin").innerHTML = [1, 2, 3, 4, 5].map(c => `<div class="opt" data-m="${c}"><input type="radio" name="margin" id="mg${c}" value="${c}" ${c === state.margin ? "checked" : ""} aria-label="${t.margins[c - 1]}"><label for="mg${c}" class="glyph-only">${filmSVG({ e: 1, L: 0, I: 0, ...MARGIN_P[c] }, 44)}</label></div>`).join("");
+  $("samples").innerHTML = SAMPLES.map((s, i) => `<button type="button" class="sample" data-i="${i}">${t.samples[i]}</button>`).join("");
+  marginCaption(state.margin);
+}
+const kindColor = k => isMalignant(k) ? "var(--malignant)" : "var(--benign)";
+const ARROW = `<svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z"/></svg>`;
+function buildGallery() {
+  const t = T[lang];
+  $("gallery").innerHTML = MASSES.map((c, i) => {
+    const [name, note] = t.masses[c.id];
+    const { p } = predict(c.age, c.shape, c.margin);
+    const wrong = isMalignant(c.kind) !== (p >= 0.5);
+    const g = { ...SHAPE_P[c.shape], ...MARGIN_P[c.margin], ...LOOK0, ...c.look };
+    const ph = c.photo;
+    const photo = ph
+      ? `<img src="${ph.src}" alt="${t.real}: ${name}" loading="lazy" decoding="async"${ph.contain ? ' style="object-fit:contain;background:#000"' : ""}><span class="mini">${filmSVG(g, 46, true)}</span><span class="src">${t.real}</span>`
+      : `${filmSVG(g, 46, true)}<span class="src">${t.drawn}</span>`;
+    const credit = ph
+      ? `<p class="credit">${ph.unconfirmed ? t.unconfirmed + " " : ""}<a href="${ph.url}" target="_blank" rel="noopener">${t.photoBy(ph.by, ph.lic)}</a></p>`
+      : `<p class="credit">${t.noPhoto}</p>`;
+    return `<article class="card" data-i="${i}" tabindex="0" aria-label="${name}">
+      <div class="card-inner">
+        <div class="face front glass">
+          <div class="photo">${photo}</div>
+          <div class="txt"><h3>${name}</h3><span class="kind" style="color:${kindColor(c.kind)}"><i></i>${t.kinds[c.kind]}</span></div>
+        </div>
+        <div class="face back glass">
+          <div style="display:grid;gap:var(--s75)">
+            <h3>${name}</h3>
+            <div class="facts"><span>${t.typical}: <b>${t.shapes[c.shape - 1]} · ${t.margins[c.margin - 1]}</b></span><span>${t.typicalAge}: <b>${B(c.age)}</b></span></div>
+            <p>${note}</p>
+            ${credit}
+          </div>
+          <div style="display:grid;gap:var(--s100)">
+            <div class="model-line"><span>${t.modelSays}${wrong ? ` <span class="wrong">· ${t.wrong}</span>` : ""}</span><span class="mono">${Math.round(p * 100)}%</span></div>
+            <button type="button" class="load" data-load="${i}">${t.load}${ARROW}</button>
+          </div>
+        </div>
+      </div>
+    </article>`;
+  }).join("");
+}
+
+/* ---------- Render ---------- */
+const mixColor = p => {
+  const a = [111, 224, 169], b = [255, 139, 115];
+  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * p)).join(",")})`;
+};
+function drawMass() {
+  const R = 46 * geo.z;
+  $("mass").setAttribute("d", pathFor(geo, R));
+  $("mass").setAttribute("fill-opacity", (1 - geo.f * 0.82).toFixed(3));
+  $("mass").setAttribute("stroke-opacity", (geo.f * 0.85).toFixed(3));
+  $("spikes").setAttribute("d", spikesFor(geo, R));
+  $("spikes").setAttribute("opacity", (geo.s * 0.85).toFixed(3));
+  $("softBlur").setAttribute("stdDeviation", (0.6 + geo.b * 5).toFixed(2));
+  $("veil").setAttribute("opacity", (geo.o * 0.55).toFixed(3));
+  $("core").setAttribute("opacity", geo.k.toFixed(3));
+  $("core").setAttribute("rx", (R * 0.32).toFixed(1)); $("core").setAttribute("ry", (R * 0.26).toFixed(1));
+  $("calc").setAttribute("opacity", geo.c.toFixed(3));
+}
+function drawNumbers() {
+  const p = shown.p;
+  $("pct").textContent = Math.round(p * 100);
+  $("arc").style.strokeDashoffset = (301.6 * (1 - p)).toFixed(2);
+  $("arc").style.stroke = mixColor(p);
+  $("cutTick").setAttribute("transform", `rotate(${(shown.cut * 360).toFixed(2)} 50 50)`);
+  $("dockPct").textContent = Math.round(p * 100);
+  $("dock").style.color = mixColor(p);
+  bgUniforms.p = p;
+  const bars = document.querySelectorAll("#drivers .bar i"), vals = document.querySelectorAll("#drivers .val");
+  ["ageW", "shapeW", "marginW"].forEach((k, i) => {
+    const w = shown[k], s = Math.min(Math.abs(w) / 1.6, 1);
+    bars[i].style.transform = `scaleX(${(w >= 0 ? s : -s).toFixed(3)})`;
+    bars[i].style.background = w >= 0 ? "var(--malignant)" : "var(--benign)";
+    vals[i].textContent = (w >= 0 ? "+" : "−") + Math.abs(w).toFixed(2);
+  });
+}
+let lastVerdict = null;
+function update() {
+  const t = T[lang];
+  const { p, ageW, shapeW, marginW } = predict(state.age, state.shape, state.margin);
+  const cut = MODEL.cutoff[state.mode], v = p >= cut ? "malignant" : "benign";
+  const c = state.caseId === null ? null : MASSES[state.caseId];
+
+  if ($("ageVal").textContent !== String(state.age) && !reduce) gsap.fromTo("#ageVal", { y: -6, opacity: .4 }, { y: 0, opacity: 1, duration: .35, ease: "power2.out", overwrite: true });
+  $("ageVal").textContent = state.age;
+  $("age").value = state.age;
+  $("age").style.setProperty("--fill", ((state.age - 18) / 78 * 100).toFixed(1) + "%");
+  $(`sh${state.shape}`).checked = true; $(`mg${state.margin}`).checked = true;
+  marginCaption(state.margin);
+  $("verdict").dataset.v = v;
+  $("verdict").textContent = v === "malignant" ? t.above : t.below;
+  if (lastVerdict && lastVerdict !== v && !reduce) gsap.fromTo("#verdict", { y: 10, scale: 0.9, rotationX: -60 }, { y: 0, scale: 1, rotationX: 0, duration: 0.7, ease: "back.out(2)" });
+  lastVerdict = v;
+  $("dockTxt").textContent = v === "malignant" ? t.dockAbove : t.dockBelow;
+
+  if (c) {
+    const [name, note] = t.masses[c.id];
+    const wrong = isMalignant(c.kind) !== (p >= cut);
+    $("badge").hidden = false;
+    $("badgeName").textContent = name; $("badgeTag").textContent = t.kinds[c.kind]; $("badgeDot").style.background = kindColor(c.kind);
+    $("truth").innerHTML = note + (wrong ? ` <span class="warn">${t.wrong}</span>` : "");
+  } else {
+    $("badge").hidden = true;
+    $("truth").innerHTML = state.truth === null ? "" : t.truth(state.truth);
+  }
+  $("tally").innerHTML = t.tally(MODEL.tally[state.mode]);
+  const labels = [t.rowAge(state.age), t.rowShape(t.shapes[state.shape - 1]), t.rowMargin(t.margins[state.margin - 1])];
+  document.querySelectorAll("#drivers .lbl").forEach((el, i) => { el.innerHTML = labels[i]; });
+
+  const look = c ? { ...LOOK0, ...c.look } : LOOK0;
+  gsap.to(geo, { ...SHAPE_P[state.shape], ...MARGIN_P[state.margin], ...look, duration: 0.9 * D, ease: "power3.out", overwrite: "auto", onUpdate: drawMass });
+  gsap.to(shown, { p, ageW, shapeW, marginW, cut, duration: 0.8 * D, ease: "power3.out", overwrite: "auto", onUpdate: drawNumbers });
+}
+function pulseFilm() {
+  if (reduce) return;
+  gsap.fromTo("#massGroup", { scale: 0.88 }, { scale: 1, duration: 0.9, ease: "elastic.out(1, 0.55)", overwrite: "auto" });
+}
+function popTile(input) {
+  if (reduce || !input) return;
+  const svg = input.parentElement.querySelector("svg");
+  gsap.fromTo(svg, { rotation: -14, scale: 0.8 }, { rotation: 0, scale: 1, duration: 0.7, ease: "back.out(3)", overwrite: true });
+}
+
+/* ---------- Demo: Dot drives the tool himself ----------
+   On first open he works the inputs in a loop. The Demo button sends him on a full tour:
+   tool, gallery, results, FAQ. Any real click or key stops him. */
+let demoOn = false, tour = null;
+const PAUSE_D = "M216,48V208a16,16,0,0,1-16,16H160a16,16,0,0,1-16-16V48a16,16,0,0,1,16-16h40A16,16,0,0,1,216,48ZM96,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16H96a16,16,0,0,0,16-16V48A16,16,0,0,0,96,32Z";
+const PLAY_D = "M240,128a15.74,15.74,0,0,1-7.6,13.51L88.32,229.65a16,16,0,0,1-16.2.3A15.86,15.86,0,0,1,64,216.13V39.87a15.86,15.86,0,0,1,8.12-13.82,16,16,0,0,1,16.2.3L232.4,114.49A15.74,15.74,0,0,1,240,128Z";
+const ABORT = Symbol("abort");
+const sleep = ms => new Promise(r => setTimeout(r, reduce ? Math.min(ms, 400) : ms));
+function newTour() { const tok = { aborted: false }; tok.wait = async p => { await p; if (tok.aborted) throw ABORT; }; return tok; }
+function scrollToY(y, dur = 0.9) {
+  const o = { y: scrollY };
+  return new Promise(res => gsap.to(o, { y: Math.max(0, y), duration: reduce ? 0 : dur, ease: "power2.inOut", onUpdate: () => scrollTo(0, o.y), onComplete: res }));
+}
+const scrollToEl = (el, off = 90) => scrollToY(el.getBoundingClientRect().top + scrollY - off);
+async function ensureVisible(tok, el) {
+  const row = el.closest(".gallery");
+  if (row && row.scrollWidth > row.clientWidth) { // phone: bring the card into the swipe row first
+    const rr = row.getBoundingClientRect(), er = el.getBoundingClientRect();
+    if (er.left < rr.left || er.right > rr.right) {
+      const o = { x: row.scrollLeft };
+      await tok.wait(new Promise(res => gsap.to(o, { x: row.scrollLeft + (er.left + er.width / 2) - (rr.left + rr.width / 2), duration: reduce ? 0 : 0.6, ease: "power2.inOut", onUpdate: () => { row.scrollLeft = o.x; }, onComplete: res })));
+    }
+  }
+  const r = el.getBoundingClientRect();
+  if (r.top < 80 || r.bottom > innerHeight - 40) await tok.wait(scrollToY(r.top + scrollY - Math.max(90, (innerHeight - r.height) / 2), 0.6));
+}
+// Dot sets one mass: drags the age, taps the shape, taps the margin, then reads the result.
+async function dotDoMass(tok, i) {
+  const c = MASSES[i], ageEl = $("age"), frac = a => { const f = (a - 18) / 78; return lang === "ar" ? 1 - f : f; };
+  await ensureVisible(tok, ageEl);
+  await tok.wait(buddy.goTo(ageEl, { ax: frac(state.age), dur: 0.38 }));
+  const o = { a: state.age };
+  await tok.wait(Promise.all([
+    buddy.goTo(ageEl, { ax: frac(c.age), dur: 0.5, hop: false }),
+    new Promise(res => gsap.to(o, { a: c.age, duration: reduce ? 0 : 0.5, ease: "power2.inOut", onUpdate() { const a = Math.round(o.a); if (+ageEl.value !== a) { ageEl.value = a; ageEl.dispatchEvent(new Event("input", { bubbles: true })); } }, onComplete: res })),
+  ]));
+  for (const id of [`sh${c.shape}`, `mg${c.margin}`]) {
+    const input = $(id);
+    await ensureVisible(tok, input.parentElement);
+    await tok.wait(buddy.goTo(input.parentElement, { dur: 0.32 }));
+    await tok.wait(buddy.tap(input.parentElement, input));
+  }
+  state.caseId = i; update();
+  if (!reduce) gsap.fromTo("#badge", { y: -8, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.5, ease: "power3.out" });
+  await ensureVisible(tok, $("stage"));
+  await tok.wait(buddy.goTo($("stage"), { ax: 0.92, ay: 0.85, dur: 0.38 }));
+  buddy.sayCase(i);
+}
+async function toolLoop(tok) {
+  buddy.startTour();
+  for (let n = 0; ; n++) { await dotDoMass(tok, n % MASSES.length); await tok.wait(sleep(1500)); }
+}
+async function runTour(tok) {
+  const t = T[lang];
+  buddy.startTour();
+  await tok.wait(scrollToY(0, 0.7));
+  buddy.speak(t.dot.tourHi, 2200); await tok.wait(sleep(900));
+  for (const i of [1, 7, 9]) { await dotDoMass(tok, i); await tok.wait(sleep(1500)); }
+  // Gallery: walk to a few cards and flip them.
+  await tok.wait(scrollToEl($("types")));
+  buddy.speak(t.dot.tourGallery, 1800); await tok.wait(sleep(700));
+  for (const i of [0, 3, 6, 8]) {
+    const card = document.querySelector(`.card[data-i="${i}"]`);
+    await ensureVisible(tok, card);
+    await tok.wait(buddy.goTo(card, { ay: 0.3, dur: 0.42 }));
+    await tok.wait(buddy.tap(card, card));
+    await tok.wait(sleep(1600));
+  }
+  // Results
+  await tok.wait(scrollToEl($("proof")));
+  await tok.wait(buddy.goTo(document.querySelector(".stat"), { ay: 0.2, dur: 0.45 }));
+  buddy.speak(t.dot.tourProof, 2600); await tok.wait(sleep(2600));
+  // FAQ: back to his corner, then answer one question.
+  await tok.wait(scrollToEl($("faq")));
+  await tok.wait(buddy.home());
+  buddy.openChat(); await tok.wait(sleep(900));
+  $("chatQs").querySelector('[data-q="0"]').click();
+  await tok.wait(sleep(4200));
+  buddy.closeChat();
+  buddy.speak(t.dot.tourEnd, 3200);
+}
+function setDemoButton(on) {
+  $("demoBtn").setAttribute("aria-pressed", String(on));
+  $("demoPath").setAttribute("d", on ? PAUSE_D : PLAY_D);
+  if (!reduce) gsap.fromTo("#demoIcon", { rotation: -90, scale: 0.4 }, { rotation: 0, scale: 1, duration: 0.6, ease: "back.out(2.5)" });
+}
+function setDemo(on, kind = "tour") {
+  if (tour) { tour.aborted = true; tour = null; }
+  demoOn = on; setDemoButton(on);
+  if (!on) { buddy.endTour(); return; }
+  clearInterval(galleryTimer); galleryTimer = null;
+  const tok = tour = newTour();
+  (kind === "tour" ? runTour(tok) : toolLoop(tok))
+    .catch(e => { if (e !== ABORT) console.error(e); })
+    .finally(() => { if (tour === tok) { tour = null; demoOn = false; setDemoButton(false); buddy.endTour(); } });
+}
+$("demoBtn").addEventListener("click", () => setDemo(!demoOn, "tour"));
+addEventListener("pointerdown", e => { if (demoOn && !e.target.closest("#demoBtn, .pill, .daynight")) setDemo(false); }, true);
+addEventListener("keydown", e => { if (demoOn && !["Tab", "Shift"].includes(e.key) && !e.target.closest?.("#demoBtn, .pill, .daynight")) setDemo(false); }, true);
+addEventListener("wheel", () => { if (demoOn) setDemo(false); }, { passive: true });
+addEventListener("touchmove", () => { if (demoOn) setDemo(false); }, { passive: true });
+
+/* ---------- Gallery ---------- */
+let galleryTimer = null, galleryIndex = 0;
+function flipCardOnly(i) { document.querySelectorAll(".card").forEach((card, j) => card.classList.toggle("flipped", j === i)); }
+function galleryTick() {
+  if (demoOn) return;
+  const i = galleryIndex % MASSES.length;
+  flipCardOnly(i);
+  if (buddy.zone === "types") buddy.react(i);
+  galleryIndex++;
+}
+$("gallery").addEventListener("click", e => {
+  const load = e.target.closest("[data-load]");
+  if (load) {
+    if (!reduce) gsap.fromTo(load.querySelector("svg"), { x: 0 }, { x: lang === "ar" ? -14 : 14, opacity: 0, duration: 0.35, ease: "power2.in", yoyo: false, onComplete: function () { gsap.set(this.targets(), { x: 0, opacity: 1 }); } });
+    const i = +load.dataset.load, c = MASSES[i];
+    Object.assign(state, { age: c.age, shape: c.shape, margin: c.margin, truth: null, caseId: i });
+    update(); pulseFilm();
+    $("viewer").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+    return;
+  }
+  if (e.target.closest("a")) return;
+  const card = e.target.closest(".card");
+  if (card) {
+    clearInterval(galleryTimer); galleryTimer = null;
+    card.classList.toggle("flipped");
+    if (card.classList.contains("flipped")) buddy.react(+card.dataset.i);
+  }
+});
+$("gallery").addEventListener("keydown", e => {
+  const card = e.target.closest(".card");
+  if (card && (e.key === "Enter" || e.key === " ") && e.target === card) { e.preventDefault(); card.classList.toggle("flipped"); }
+});
+if ("IntersectionObserver" in window && !reduce) {
+  new IntersectionObserver(([en]) => {
+    clearInterval(galleryTimer); galleryTimer = null;
+    if (en.isIntersecting) galleryTimer = setInterval(galleryTick, 2800);
+  }, { threshold: 0.2 }).observe($("gallery"));
+}
+
+/* ---------- FAQ: answers open and close with a measured height ---------- */
+function buildFaq() {
+  const t = T[lang];
+  $("faqList").innerHTML = t.faq.map(([q, a]) => `<details class="glass"><summary>${q}<svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"/></svg></summary><div class="a-wrap"><p class="a">${a}</p></div></details>`).join("");
+}
+$("faqList").addEventListener("click", e => {
+  const sum = e.target.closest("summary"); if (!sum || reduce) return;
+  e.preventDefault();
+  const d = sum.parentElement, wrap = d.querySelector(".a-wrap"), icon = sum.querySelector(".ic");
+  if (d.open) {
+    gsap.to(icon, { rotation: 0, duration: 0.5, ease: "back.out(2)" });
+    gsap.to(wrap, { height: 0, opacity: 0, duration: 0.4, ease: "power2.inOut", onComplete: () => { d.open = false; gsap.set(wrap, { clearProps: "all" }); } });
+  } else {
+    d.open = true;
+    gsap.to(icon, { rotation: 135, duration: 0.5, ease: "back.out(2)" });
+    gsap.from(wrap, { height: 0, opacity: 0, duration: 0.5, ease: "power3.out", clearProps: "height,opacity" });
+    gsap.from(wrap.querySelector(".a"), { y: -8, duration: 0.5, ease: "power3.out" });
+  }
+});
+
+/* ---------- Dot: a small guide that walks with you from the gallery to the FAQ ---------- */
+const buddy = (() => {
+  const el = $("buddy"), say = $("say"), chat = $("chat");
+  const pupils = $("dotPupils"), eyes = $("dotEyes"), body = $("dotBodyG");
+  let zone = null, lookAt = null, lookUntil = 0, sayTimer = null, chatOpen = false;
+  const api = { get zone() { return zone; } };
+  const center = () => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * 0.45 }; };
+  function look(x, y) {
+    const c = center(), dx = x - c.x, dy = y - c.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 160);
+    gsap.to(pupils, { x: dx / d * 3.6 * k, y: dy / d * 3.2 * k, duration: 0.35, ease: "power2.out", overwrite: true });
+  }
+  addEventListener("pointermove", e => { if (performance.now() > lookUntil) look(e.clientX, e.clientY); }, { passive: true });
+  // Blink now and then.
+  (function blink() {
+    if (!reduce) gsap.timeline().to(eyes, { scaleY: 0.1, duration: 0.08, ease: "power1.in" }).to(eyes, { scaleY: 1, duration: 0.14, ease: "power1.out" });
+    setTimeout(blink, 2600 + Math.random() * 3200);
+  })();
+  // Breathe while idle.
+  if (!reduce) gsap.to(body, { scaleY: 0.96, scaleX: 1.03, duration: 1.6, ease: "sine.inOut", yoyo: true, repeat: -1 });
+  function speak(html, ms = 3600) {
+    clearTimeout(sayTimer);
+    say.innerHTML = html;
+    if (chatOpen) return;
+    gsap.fromTo(say, { autoAlpha: 0, y: 10, scale: 0.9, transformOrigin: "90% 100%" }, { autoAlpha: 1, y: 0, scale: 1, duration: reduce ? 0 : 0.45, ease: "back.out(2)" });
+    if (ms) sayTimer = setTimeout(() => gsap.to(say, { autoAlpha: 0, y: 6, duration: 0.3 }), ms);
+  }
+  function hop(h = 26) {
+    if (reduce) return;
+    gsap.timeline()
+      .to(body, { scaleY: 0.8, scaleX: 1.15, duration: 0.12, ease: "power2.in" })
+      .to(el, { y: -h, duration: 0.3, ease: "power2.out" }, ">")
+      .to(body, { scaleY: 1.1, scaleX: 0.92, duration: 0.2 }, "<")
+      .to(el, { y: 0, duration: 0.32, ease: "bounce.out" })
+      .to(body, { scaleY: 1, scaleX: 1, duration: 0.4, ease: "elastic.out(1, 0.4)" }, "<0.15");
+  }
+  function wave() {
+    if (reduce) return;
+    gsap.fromTo(lang === "ar" ? "#dotArmL" : "#dotArmR", { rotation: 0 }, { rotation: lang === "ar" ? 30 : -30, duration: 0.18, yoyo: true, repeat: 5, ease: "sine.inOut" });
+  }
+  api.react = i => {
+    const card = document.querySelector(`.card[data-i="${i}"]`);
+    if (card) { const r = card.getBoundingClientRect(); lookUntil = performance.now() + 1800; look(r.left + r.width / 2, r.top + r.height / 2); }
+    const c = MASSES[i], t = T[lang], [name] = t.masses[c.id], { p } = predict(c.age, c.shape, c.margin);
+    hop(16);
+    speak(t.dot.react(name, t.kinds[c.kind], Math.round(p * 100), isMalignant(c.kind) !== (p >= 0.5)));
+  };
+  function setZone(z) {
+    if (z === zone) return;
+    const prev = zone; zone = z;
+    if (api.touring) return; // on tour Dot stays out and walks the page himself
+    if (!z) { closeChat(); gsap.to([el, say], { autoAlpha: 0, y: 30, duration: 0.4, ease: "power2.in" }); return; }
+    if (!prev) gsap.fromTo(el, { autoAlpha: 0, y: 60, scale: 0.6 }, { autoAlpha: 1, y: 0, scale: 1, duration: reduce ? 0 : 0.8, ease: "back.out(1.8)" });
+    else hop(46);
+    const t = T[lang];
+    setTimeout(() => { wave(); speak(z === "types" ? t.dot.galHi : t.dot.faqHi, z === "faq" ? 0 : 3600); }, prev ? 500 : 700);
+  }
+  if ("IntersectionObserver" in window) {
+    const seen = {};
+    const io = new IntersectionObserver(es => {
+      es.forEach(en => { seen[en.target.id] = en.isIntersecting; });
+      setZone(seen.faq ? "faq" : seen.types ? "types" : null);
+    }, { threshold: 0.12 });
+    io.observe($("types")); io.observe($("faq"));
+  }
+  // Chat
+  function addMsg(who, html, typed) {
+    const m = document.createElement("div"); m.className = "msg " + who; $("chatLog").appendChild(m);
+    if (!typed || reduce) { m.innerHTML = html; } else {
+      const tmp = document.createElement("div"); tmp.innerHTML = html; const text = tmp.textContent; let n = 0;
+      const tick = () => { n = Math.min(text.length, n + 2); m.textContent = text.slice(0, n); $("chatLog").scrollTop = 1e6; if (n < text.length) setTimeout(tick, 16); else m.innerHTML = html; };
+      tick();
+    }
+    if (!reduce) gsap.from(m, { y: 10, autoAlpha: 0, duration: 0.35, ease: "power3.out" });
+    $("chatLog").scrollTop = 1e6;
+  }
+  function buildQs() {
+    const t = T[lang], all = [...t.faq, ...t.extraQ];
+    $("chatQs").innerHTML = all.map(([q], i) => `<button type="button" data-q="${i}">${q}</button>`).join("");
+  }
+  function openChat() {
+    chatOpen = true; clearTimeout(sayTimer); gsap.to(say, { autoAlpha: 0, duration: 0.2 });
+    const t = T[lang];
+    $("chatTitle").textContent = t.dot.chatTitle; $("chatLog").innerHTML = ""; buildQs();
+    gsap.fromTo(chat, { autoAlpha: 0, y: 20, scale: 0.92, transformOrigin: "90% 100%" }, { autoAlpha: 1, y: 0, scale: 1, duration: reduce ? 0 : 0.5, ease: "back.out(1.6)" });
+    addMsg("dot", t.dot.hello, true); wave();
+    $("chatQs").querySelector("button")?.focus();
+  }
+  function closeChat() {
+    if (!chatOpen) return; chatOpen = false;
+    gsap.to(chat, { autoAlpha: 0, y: 16, scale: 0.95, duration: 0.25, ease: "power2.in" });
+  }
+  $("chatQs").addEventListener("click", e => {
+    const b = e.target.closest("[data-q]"); if (!b) return;
+    const t = T[lang], [q, a] = [...t.faq, ...t.extraQ][+b.dataset.q];
+    addMsg("me", q); hop(12);
+    gsap.to("#dotMouth", { attr: { d: "M44 64 Q50 72 56 64" }, duration: 0.15, yoyo: true, repeat: 5 });
+    setTimeout(() => addMsg("dot", a, true), 350);
+  });
+  $("chatX").addEventListener("click", closeChat);
+  addEventListener("keydown", e => { if (e.key === "Escape") closeChat(); });
+  el.addEventListener("click", () => {
+    if (zone === "faq") { chatOpen ? closeChat() : openChat(); return; }
+    const tips = T[lang].dot.tips; hop(30); wave();
+    speak(tips[Math.floor(Math.random() * tips.length)]);
+  });
+  /* Tour moves: Dot leaves his corner, hops to a control, presses it, talks next to himself. */
+  api.touring = false;
+  function placeSay() {
+    const b = el.getBoundingClientRect(), w = say.offsetWidth, h = say.offsetHeight;
+    let x = b.left + b.width / 2 - w / 2; x = Math.max(12, Math.min(innerWidth - w - 12, x));
+    let y = b.top - h - 12; if (y < 72) y = b.bottom + 12;
+    say.style.insetInlineEnd = "auto"; say.style.bottom = "auto";
+    say.style.left = x + "px"; say.style.top = y + "px";
+  }
+  gsap.ticker.add(() => { if (api.touring && say.style.visibility !== "hidden") placeSay(); });
+  api.speak = speak;
+  api.sayCase = i => {
+    const c = MASSES[i], t = T[lang], [name] = t.masses[c.id], { p } = predict(c.age, c.shape, c.margin);
+    speak(t.dot.react(name, t.kinds[c.kind], Math.round(p * 100), isMalignant(c.kind) !== (p >= MODEL.cutoff[state.mode])), 2600);
+  };
+  api.goTo = (target, { ax = 0.5, ay = 0.5, dur = 0.45, hop: arc = true } = {}) => new Promise(res => {
+    const t = target.getBoundingClientRect(), b = el.getBoundingClientRect();
+    const x0 = gsap.getProperty(el, "x"), y0 = gsap.getProperty(el, "y");
+    // Stand just above the point so the body does not hide what he presses.
+    const tx = t.left + t.width * ax, ty = t.top + t.height * ay;
+    const x = x0 + tx - (b.left + b.width / 2), y = y0 + ty - (b.top + b.height / 2) - b.height * 0.62;
+    lookUntil = performance.now() + dur * 1000 + 400; look(tx, ty);
+    const d = reduce ? 0 : dur, tl = gsap.timeline({ onComplete: res });
+    tl.to(el, { x, duration: d, ease: "power1.inOut" }, 0);
+    if (arc && d) tl.to(el, { y: Math.min(y0, y) - 46, duration: d / 2, ease: "power2.out" }, 0).to(el, { y, duration: d / 2, ease: "power2.in" }, d / 2);
+    else tl.to(el, { y, duration: d, ease: "power1.inOut" }, 0);
+    if (d) tl.to(body, { scaleY: 0.86, scaleX: 1.1, duration: d * 0.25 }, 0).to(body, { scaleY: 1, scaleX: 1, duration: 0.35, ease: "elastic.out(1, 0.4)" }, d);
+  });
+  api.tap = (host, clickEl) => new Promise(res => {
+    const r = host.getBoundingClientRect();
+    const d = reduce ? 0 : 1;
+    gsap.timeline({ onComplete: res })
+      .to(el, { y: "+=" + 18, duration: 0.1 * d, ease: "power2.in" })
+      .to(body, { scaleY: 0.72, scaleX: 1.2, duration: 0.1 * d }, "<")
+      .add(() => { rippleAt(host, r.left + r.width / 2, r.top + r.height / 2); clickEl.click(); })
+      .to(el, { y: "-=" + 18, duration: 0.25 * d, ease: "back.out(3)" })
+      .to(body, { scaleY: 1, scaleX: 1, duration: 0.3 * d, ease: "back.out(3)" }, "<");
+  });
+  api.home = () => new Promise(res => gsap.to(el, { x: 0, y: 0, duration: reduce ? 0 : 0.6, ease: "power3.inOut", onComplete: res }));
+  api.startTour = () => {
+    api.touring = true;
+    gsap.to(el, { autoAlpha: 1, scale: 1, duration: reduce ? 0 : 0.5, ease: "back.out(1.8)" });
+    wave();
+  };
+  api.endTour = () => {
+    if (!api.touring) return;
+    api.touring = false;
+    ["insetInlineEnd", "bottom", "left", "top"].forEach(k => { say.style[k] = ""; });
+    gsap.to(say, { autoAlpha: 0, duration: 0.2 });
+    api.home();
+    const z = zone; zone = undefined; setZone(z); // show or hide him for the section he is in now
+  };
+  api.openChat = () => { if (!chatOpen) openChat(); };
+  api.closeChat = closeChat;
+  api.relabel = () => { el.setAttribute("aria-label", T[lang].dot.name); if (chatOpen) { $("chatTitle").textContent = T[lang].dot.chatTitle; buildQs(); } };
+  gsap.set([el, say, chat], { autoAlpha: 0 });
+  return api;
+})();
+
+/* ---------- Language ---------- */
+function setLang(next, animate) {
+  const root = document.documentElement;
+  const apply = () => {
+    lang = next;
+    root.lang = next; root.dir = next === "ar" ? "rtl" : "ltr";
+    document.title = next === "ar" ? "فحص الكتلة" : "Mass Check";
+    const t = T[next];
+    document.querySelectorAll("[data-i18n]").forEach(el => { const v = t[el.dataset.i18n]; if (typeof v === "string") { el.innerHTML = v; delete el.dataset.splitDone; } });
+    $("axL").textContent = t.axL; $("axR").textContent = t.axR;
+    $("themeToggle").setAttribute("aria-label", t.darkLabel);
+    document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lang === next)));
+    buildOptions(); buildGallery(); buildFaq(); update(); buddy.relabel();
+    document.querySelectorAll("[data-split]").forEach(splitWords);
+    slide($("langPill"), $("langPill").querySelector('[aria-pressed="true"]'), !animate);
+    slide($("mode"), $("mode").querySelector("input:checked").parentElement, true);
+  };
+  try { localStorage.setItem("masscheck-lang", next); } catch (e) {}
+  if (!animate || reduce) return apply();
+  gsap.timeline()
+    .to("main, footer", { autoAlpha: 0, y: 10, filter: "blur(6px)", duration: 0.25, ease: "power2.in" })
+    .add(apply)
+    .to("main, footer", { autoAlpha: 1, y: 0, filter: "blur(0px)", duration: 0.55, ease: "power3.out", clearProps: "filter" });
+}
+document.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => {
+  slide($("langPill"), b);
+  if (!reduce) gsap.fromTo(b, { scale: 0.85 }, { scale: 1, duration: 0.5, ease: "back.out(3)" });
+  if (b.dataset.lang !== lang) setLang(b.dataset.lang, true);
+}));
+
+/* ---------- Theme: a day and night switch; the new theme spreads from it like a drop in water ---------- */
+let mode = "dark";
+function paintSwitch(m, animate) {
+  const night = m === "dark", sw = $("themeToggle"), d = animate && !reduce ? 1 : 0;
+  sw.setAttribute("aria-checked", String(night));
+  const knob = sw.querySelector(".knob");
+  const tl = gsap.timeline();
+  // The knob stretches like a drop as it slides, then settles with a wobble.
+  tl.to(knob, { scaleX: 1.45, scaleY: 0.78, duration: 0.16 * d, ease: "power2.in" })
+    .to(knob, { x: night ? 30 : 0, duration: 0.34 * d, ease: "power3.inOut" }, "<0.05")
+    .to(knob, { scaleX: 1, scaleY: 1, duration: 0.7 * d, ease: "elastic.out(1.2, 0.35)" }, ">-0.1")
+    .to(knob, { background: night ? "radial-gradient(circle at 35% 35%, #ffffff, #dfe4ee 60%, #b9c1d0)" : "radial-gradient(circle at 35% 35%, #fff3b0, #ffc93c 60%, #f5a623)", boxShadow: night ? "0 0 10px rgba(200,215,255,.55), inset -2px -2px 4px rgba(0,0,0,.15)" : "0 0 12px rgba(255,201,60,.7), inset -2px -2px 4px rgba(0,0,0,.12)", duration: 0.4 * d }, 0.1 * d)
+    .to(sw.querySelector(".night"), { opacity: night ? 1 : 0, duration: 0.45 * d }, 0)
+    .to(sw.querySelectorAll(".crater"), { opacity: night ? 1 : 0, duration: 0.3 * d }, 0.2 * d)
+    .to(sw.querySelectorAll(".star"), { opacity: night ? 1 : 0, scale: night ? 1 : 0, duration: 0.3 * d, stagger: 0.05 * d }, 0.15 * d)
+    .to(sw.querySelectorAll(".cloud"), { x: night ? 24 : 0, opacity: night ? 0 : 0.95, duration: 0.4 * d, stagger: 0.05 * d }, 0);
+}
+function applyMode(m) {
+  mode = m;
+  document.documentElement.dataset.mode = m;
+  gsap.set(bgUniforms, { light: m === "light" ? 1 : 0 });
+  try { localStorage.setItem("masscheck-mode", m); } catch (e) {}
+}
+$("themeToggle").addEventListener("click", e => {
+  const next = mode === "dark" ? "light" : "dark";
+  paintSwitch(next, true);
+  const r = e.currentTarget.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  if (document.startViewTransition && !reduce) {
+    const vt = document.startViewTransition(() => applyMode(next));
+    vt.ready.then(() => {
+      document.documentElement.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${R * 0.12}px at ${x}px ${y + 6}px)`, `circle(${R}px at ${x}px ${y}px)`] },
+        { duration: 900, easing: "cubic-bezier(0.22, 1, 0.36, 1)", pseudoElement: "::view-transition-new(root)" });
+    }).catch(() => {});
+  } else {
+    applyMode(next);
+  }
+});
+
+/* ---------- Drivers list skeleton ---------- */
+$("drivers").innerHTML = [0, 1, 2].map(() => `<li class="drv"><div class="drv-top"><span class="lbl"></span><span class="val mono"></span></div><div class="bar"><i></i></div></li>`).join("");
+
+/* ---------- Inputs ---------- */
+$("age").addEventListener("input", e => { state.age = +e.target.value; state.truth = null; state.caseId = null; update(); });
+$("form").addEventListener("change", e => {
+  if (e.target.name === "shape") state.shape = +e.target.value;
+  else if (e.target.name === "margin") state.margin = +e.target.value;
+  else return;
+  state.truth = null; state.caseId = null;
+  document.querySelectorAll(".sample").forEach(s => s.classList.remove("on"));
+  update(); pulseFilm(); popTile(e.target);
+});
+$("mode").addEventListener("change", e => {
+  state.mode = e.target.value; update();
+  slide($("mode"), e.target.parentElement);
+  if (!reduce) gsap.fromTo("#cutTick", { scale: 1.8, transformOrigin: "50px 2px" }, { scale: 1, duration: 0.6, ease: "back.out(3)" });
+});
+$("samples").addEventListener("click", e => {
+  const b = e.target.closest(".sample"); if (!b) return;
+  const [age, shape, margin, truth] = SAMPLES[+b.dataset.i];
+  Object.assign(state, { age, shape, margin, truth, caseId: null });
+  document.querySelectorAll(".sample").forEach(s => s.classList.toggle("on", s === b));
+  if (!reduce) gsap.fromTo(b, { scale: 0.9 }, { scale: 1, duration: 0.5, ease: "back.out(3)" });
+  update(); pulseFilm();
+  if (innerWidth <= 760) $("viewer").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+});
+$("margin").addEventListener("pointerover", e => { if (e.pointerType !== "mouse") return; const o = e.target.closest(".opt"); if (o) marginCaption(+o.dataset.m); });
+$("margin").addEventListener("pointerleave", () => marginCaption(state.margin));
+$("margin").addEventListener("focusin", e => { const o = e.target.closest(".opt"); if (o) marginCaption(+o.dataset.m); });
+
+/* Film: light follows the pointer like a viewing loupe, and the stage tilts a little. */
+const stage = $("stage"), wrap = $("filmWrap");
+if (!reduce && matchMedia("(pointer: fine)").matches) {
+  gsap.set(stage, { transformPerspective: 900 });
+  const rx = gsap.quickTo(stage, "rotationX", { duration: 0.6, ease: "power3.out" });
+  const ry = gsap.quickTo(stage, "rotationY", { duration: 0.6, ease: "power3.out" });
+  stage.addEventListener("pointermove", e => {
+    const r = stage.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    wrap.style.setProperty("--mx", `${(x * 100).toFixed(1)}%`); wrap.style.setProperty("--my", `${(y * 100).toFixed(1)}%`);
+    rx((0.5 - y) * 10); ry((x - 0.5) * 10);
+  });
+  stage.addEventListener("pointerleave", () => { rx(0); ry(0); });
+  // Cards lean toward the pointer.
+  $("gallery").addEventListener("pointermove", e => {
+    const card = e.target.closest(".card"); if (!card) return;
+    const r = card.getBoundingClientRect();
+    gsap.to(card, { rotationX: ((e.clientY - r.top) / r.height - 0.5) * -8, rotationY: ((e.clientX - r.left) / r.width - 0.5) * 8, transformPerspective: 900, duration: 0.4, ease: "power2.out" });
+  });
+  $("gallery").addEventListener("pointerout", e => { const card = e.target.closest(".card"); if (card && !card.contains(e.relatedTarget)) gsap.to(card, { rotationX: 0, rotationY: 0, duration: 0.6, ease: "elastic.out(1, 0.5)" }); });
+}
+
+/* Mobile dock, section reveals and number counts */
+if ("IntersectionObserver" in window) {
+  new IntersectionObserver(([en]) => $("dock").classList.toggle("show", !en.isIntersecting && en.boundingClientRect.top < 0), { threshold: 0 }).observe($("viewer"));
+  if (!reduce) {
+    const io = new IntersectionObserver(es => es.forEach(en => {
+      if (!en.isIntersecting) return;
+      const s = en.target;
+      const tl = gsap.timeline();
+      tl.to(s.querySelectorAll(".section-head .w"), { autoAlpha: 1, y: 0, rotationX: 0, filter: "blur(0px)", duration: 0.7, ease: "power3.out", stagger: 0.05, clearProps: "filter" })
+        .to(s.querySelectorAll(".section-head p"), { autoAlpha: 1, y: 0, duration: 0.6, ease: "power3.out" }, "<0.15")
+        .to(s.querySelectorAll(".card, .stat, .faq details"), { autoAlpha: 1, y: 0, rotationX: 0, scale: 1, duration: 0.8, ease: "power3.out", stagger: { each: 0.06, from: "start" } }, "<0.1");
+      s.querySelectorAll("[data-count]").forEach(el => {
+        const o = { v: 0 }, end = +el.dataset.count, dec = +el.dataset.dec, suf = el.dataset.suf || "";
+        gsap.to(o, { v: end, duration: 1.4, ease: "power3.out", delay: 0.3, onUpdate: () => { el.textContent = o.v.toFixed(dec) + suf; } });
+      });
+      io.unobserve(s);
+    }), { rootMargin: "0px 0px -12% 0px" });
+    requestAnimationFrame(() => document.querySelectorAll("[data-reveal]").forEach(s => {
+      if (s.getBoundingClientRect().top < innerHeight) return;
+      gsap.set(s.querySelectorAll(".section-head .w"), { autoAlpha: 0, y: 24, rotationX: -60, filter: "blur(6px)", transformPerspective: 600 });
+      gsap.set(s.querySelectorAll(".section-head p"), { autoAlpha: 0, y: 12 });
+      gsap.set(s.querySelectorAll(".card, .stat, .faq details"), { autoAlpha: 0, y: 40, rotationX: -10, scale: 0.96, transformPerspective: 900 });
+      io.observe(s);
+    }));
+  }
+}
+
+/* ---------- Background shader: slow tissue field; warms toward coral as the probability rises ---------- */
+(function shader() {
+  const c = $("bg"), gl = c.getContext("webgl", { antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true });
+  if (!gl) return;
+  const vs = "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}";
+  const fs = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform vec2 r;uniform float t;uniform vec2 m;uniform float p;uniform float l;
+float h(vec2 q){return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453);}
+float n(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 q){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*n(q);q=q*2.03+vec2(1.7,9.2);a*=.5;}return v;}
+void main(){
+  vec2 uv=gl_FragCoord.xy/r;vec2 q=uv;q.x*=r.x/r.y;
+  float w=fbm(q*1.6+vec2(t*.018,-t*.012));
+  float f=fbm(q*2.4+w*1.8+vec2(-t*.01,t*.015));
+  float fib=smoothstep(.48,.86,f)*.9+smoothstep(.62,.7,f)*.25;
+  vec2 gp=vec2(.16*r.x/r.y,.86);float glow=exp(-length(q-gp)*1.9);
+  vec2 gp2=vec2(.94*r.x/r.y,.08);float glow2=exp(-length(q-gp2)*2.6);
+  vec2 mm=m;mm.x*=r.x/r.y;float ml=exp(-length(q-mm)*5.);
+  vec3 dk=vec3(.012,.02,.028)+vec3(.05,.24,.27)*fib;
+  dk+=mix(vec3(.04,.3,.32),vec3(.5,.17,.11),p)*glow*.6*(.7+.3*fib);
+  dk+=mix(vec3(.12,.07,.06),vec3(.3,.09,.06),p)*glow2*.6;
+  dk+=vec3(.35,.55,.6)*ml*.14*(.35+fib);
+  dk*=1.-.5*length(uv-.5);
+  vec3 lt=vec3(.86,.91,.93)-vec3(.36,.17,.12)*fib;
+  lt=mix(lt,mix(vec3(.45,.8,.8),vec3(.98,.68,.58),p),glow*.75);
+  lt=mix(lt,mix(vec3(.98,.84,.76),vec3(.98,.72,.64),p),glow2*.7);
+  lt+=vec3(.08,.1,.1)*ml;
+  lt*=1.-.18*length(uv-.5);
+  gl_FragColor=vec4(mix(dk,lt,l),1.);
+}`;
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null; };
+  const v = sh(gl.VERTEX_SHADER, vs), f = sh(gl.FRAGMENT_SHADER, fs);
+  if (!v || !f) return;
+  const pr = gl.createProgram(); gl.attachShader(pr, v); gl.attachShader(pr, f); gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return;
+  gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pr, "a"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const U = k => gl.getUniformLocation(pr, k), ur = U("r"), ut = U("t"), um = U("m"), up = U("p"), ul = U("l");
+  const scale = 0.5;
+  const size = () => { c.width = Math.max(1, Math.round(innerWidth * scale)); c.height = Math.max(1, Math.round(innerHeight * scale)); gl.viewport(0, 0, c.width, c.height); };
+  size(); addEventListener("resize", size);
+  const mouse = { x: 0.3, y: 0.7 };
+  const mx = gsap.quickTo(mouse, "x", { duration: 1.6, ease: "power3.out" }), my = gsap.quickTo(mouse, "y", { duration: 1.6, ease: "power3.out" });
+  addEventListener("pointermove", e => { mx(e.clientX / innerWidth); my(1 - e.clientY / innerHeight); });
+  const t0 = performance.now();
+  gsap.ticker.add(() => {
+    if (document.hidden) return;
+    gl.uniform2f(ur, c.width, c.height);
+    gl.uniform1f(ut, reduce ? 20 : (performance.now() - t0) / 1000);
+    gl.uniform2f(um, mouse.x, mouse.y);
+    gl.uniform1f(up, bgUniforms.p);
+    gl.uniform1f(ul, bgUniforms.light);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  });
+})();
+
+/* ---------- Start ---------- */
+let savedLang = "en", savedMode = null;
+try { savedLang = localStorage.getItem("masscheck-lang") || "en"; savedMode = localStorage.getItem("masscheck-mode"); } catch (e) {}
+const hostTheme = document.documentElement.getAttribute("data-theme");
+const firstMode = savedMode === "light" || savedMode === "dark" ? savedMode : "light"; // light unless the viewer switched
+applyMode(firstMode); paintSwitch(firstMode, false);
+setLang(savedLang === "ar" ? "ar" : "en", false);
+if (!reduce) gsap.from("[data-in]", { y: 28, duration: 1, ease: "power3.out", stagger: 0.09, clearProps: "transform" });
+setTimeout(() => setDemo(true, "loop"), reduce ? 0 : 900);
+addEventListener("resize", () => { slide($("langPill"), $("langPill").querySelector('[aria-pressed="true"]'), true); slide($("mode"), $("mode").querySelector("input:checked").parentElement, true); });
+</script>
+</body>
+</html>
