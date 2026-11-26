@@ -61,13 +61,15 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { background: var(--bg); }
+html { background: var(--bg); overflow-x: clip; }
+/* iPadOS shrinks the whole page if anything pokes out sideways, so nothing may. */
+body { position: relative; max-width: 100%; overflow-x: clip; }
 body {
   margin: 0; min-height: 100%; background: var(--bg); color: var(--ink);
   font: 400 16px/24px var(--font); -webkit-font-smoothing: antialiased;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
-  padding-block: 0; overflow-x: hidden;
+  padding-block: 0; overflow-x: clip;
 }
 html[lang="ar"] body { font-family: var(--font-ar); }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
