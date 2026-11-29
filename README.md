@@ -51,7 +51,7 @@ python run.py
 
 Without pandas and scikit-learn installed, `run.py` skips training and opens the page with the saved model. Fonts (Google Fonts) and GSAP load from a CDN, so the page needs an internet connection.
 
-To only retrain: `python model/train.py`.
+In VS Code, press Run on `run.py` or on `model/train.py`, or press F5: both train the model and open the page.
 
 ## Deploy
 

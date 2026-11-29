@@ -1483,6 +1483,7 @@ void main(){
    run.py / train.py write model/model.json. When the page is served next to it, use those
    freshly trained weights; otherwise keep the copy built into this page. */
 fetch("model/model.json", { cache: "no-store" })
+  .then(r => (r.ok ? r : fetch("model.json", { cache: "no-store" })))
   .then(r => (r.ok ? r.json() : null))
   .then(m => {
     if (!m || !m.age || !m.shape || !m.margin) return;

@@ -11,6 +11,7 @@ Run this file to train the model and open the website.
 Press Ctrl+C in this window to stop the server.
 """
 import http.server
+import os
 import subprocess
 import sys
 import threading
@@ -29,12 +30,18 @@ def train():
         print("pandas / scikit-learn not installed: using the saved model/model.json.")
         print("To retrain, run:  pip install pandas scikit-learn\n")
         return
-    print("Training the model...\n")
-    subprocess.run([sys.executable, str(HERE / "model" / "train.py")], check=True)
-    print()
+    # train.py sits in model/ in the repo, or next to this file in a flat folder.
+    script = next(p for p in (HERE / "model" / "train.py", HERE / "train.py") if p.exists())
+    print("Training the model...\n", flush=True)
+    # MASSCHECK_NO_SERVE stops train.py from opening the site itself; this file does that.
+    env = dict(os.environ, MASSCHECK_NO_SERVE="1")
+    subprocess.run([sys.executable, str(script)], check=True, env=env)
+    print(flush=True)
 
 
-def serve(open_browser=True):
+def serve(open_browser=None):
+    if open_browser is None:
+        open_browser = "--no-open" not in sys.argv
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(HERE), **kwargs)
@@ -59,4 +66,4 @@ def serve(open_browser=True):
 
 if __name__ == "__main__":
     train()
-    serve(open_browser="--no-open" not in sys.argv)
+    serve()

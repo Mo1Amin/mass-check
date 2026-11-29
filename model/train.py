@@ -17,6 +17,8 @@ Run:  pip install pandas scikit-learn
       python train.py
 """
 import json
+import os
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -88,3 +90,12 @@ export = {
 }
 (HERE / "model.json").write_text(json.dumps(export, indent=2, default=float))
 print("saved model.json")
+
+# Pressing Run on this file (for example in VS Code) also opens the website.
+# run.py sets MASSCHECK_NO_SERVE when it calls this file, because it opens the site itself.
+if __name__ == "__main__" and os.environ.get("MASSCHECK_NO_SERVE") != "1":
+    run_py = next((p for p in (HERE / "run.py", HERE.parent / "run.py") if p.exists()), None)
+    if run_py:
+        sys.path.insert(0, str(run_py.parent))
+        import run
+        run.serve()
