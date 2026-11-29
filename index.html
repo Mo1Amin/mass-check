@@ -1479,6 +1479,22 @@ void main(){
   });
 })();
 
+/* ---------- Weights from Python ----------
+   run.py / train.py write model/model.json. When the page is served next to it, use those
+   freshly trained weights; otherwise keep the copy built into this page. */
+fetch("model/model.json", { cache: "no-store" })
+  .then(r => (r.ok ? r.json() : null))
+  .then(m => {
+    if (!m || !m.age || !m.shape || !m.margin) return;
+    Object.assign(MODEL, { intercept: m.intercept, age: m.age, shape: m.shape, margin: m.margin });
+    const k = m.metrics || {};
+    if (k.screening && k.screening.threshold) MODEL.cutoff.screening = k.screening.threshold;
+    ["default", "screening"].forEach(t => { if (k[t] && k[t].tp !== undefined) MODEL.tally[t] = { tp: k[t].tp, fn: k[t].fn, tn: k[t].tn, fp: k[t].fp }; });
+    buildGallery(); update();
+    console.info("Mass Check: using weights from model/model.json");
+  })
+  .catch(() => {});
+
 /* ---------- Start ---------- */
 let savedLang = "en", savedMode = null;
 try { savedLang = localStorage.getItem("masscheck-lang") || "en"; savedMode = localStorage.getItem("masscheck-mode"); } catch (e) {}

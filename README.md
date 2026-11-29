@@ -42,23 +42,16 @@ AUC is **0.87**. The radiologist's own BI‑RADS score reaches 0.82 on the same 
 
 ## Run it
 
-The site is one static page. Open `index.html` in a browser, or serve the folder:
-
 ```bash
-python -m http.server 8000
-```
-
-Fonts (Google Fonts) and GSAP load from a CDN, so the page needs an internet connection.
-
-### Retrain the model
-
-```bash
-cd model
 pip install pandas scikit-learn
-python train.py
+python run.py
 ```
 
-`train.py` prints the cross validation scores and writes `model.json`. The weights in `index.html` (the `MODEL` object) come from that file.
+`run.py` trains the model (prints the cross validation scores and saves `model/model.json`), starts a small local server and opens the page in your browser. The page reads `model/model.json`, so it uses the weights you just trained. Press Ctrl+C to stop.
+
+Without pandas and scikit-learn installed, `run.py` skips training and opens the page with the saved model. Fonts (Google Fonts) and GSAP load from a CDN, so the page needs an internet connection.
+
+To only retrain: `python model/train.py`.
 
 ## Deploy
 
@@ -68,6 +61,7 @@ python train.py
 ## Project layout
 
 ```
+run.py              train the model, then open the site in the browser
 index.html          the whole site (HTML, CSS, JS)
 img/                real mammograms for the gallery, cropped to the mass
 model/train.py      cleaning, cross validation, export of model.json
@@ -109,6 +103,6 @@ Code: MIT (see `LICENSE`). Data: UCI Mammographic Mass, CC BY 4.0. Images: their
 - فيه معرض لعشر أنواع كتل بصور ماموجرام حقيقية، وشخصية اسمها **دوت** بتعمل جولة في الصفحة لما تدوس **Demo**.
 - الصفحة شغالة بالعربي والإنجليزي، وفاتح وداكن، وعلى الموبايل.
 
-**التشغيل:** افتح `index.html`. **إعادة التدريب:** `cd model && python train.py`. **الرفع على cPanel:** نزّل `mass-check-site.zip` من آخر Release، وارفعه على `public_html` وفكّه هناك.
+**التشغيل:** `python run.py`، وده بيدرّب الموديل ويفتح الصفحة في المتصفح على طول. **الرفع على cPanel:** نزّل `mass-check-site.zip` من آخر Release، وارفعه على `public_html` وفكّه هناك.
 
 > للتعلم ولمقارنة الرأي بس. مش أداة تشخيص.
